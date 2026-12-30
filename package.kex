@@ -21,6 +21,10 @@ package "changesets" do
       option("preview", type: Bool)
     end
 
+    command("remind", entrypoint: "commands/changesets.kex") do
+      option("pull-request", type: Integer)
+    end
+
     command("publish", entrypoint: "commands/changesets.kex") do
       option("preview", type: Bool)
     end

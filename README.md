@@ -71,12 +71,14 @@ Run this once, and commit the file it creates:
 tey generate changesets:gh-workflow
 ```
 
-It adds a small workflow, `.github/workflows/release.yml`. From then on:
+It adds a small workflow, `.github/workflows/changesets.yml`. From then on:
 
-1. When changesets are merged and CI has passed, the release pull request opens
+1. A pull request without a changeset gets a comment as a reminder, unless it only changes
+   documentation, specs or files for tools. It doesn't block the merge.
+2. When changesets are merged and CI has passed, the release pull request opens
    automatically. It raises the version in `package.kex`, adds the changesets to
    `CHANGELOG.md` and deletes their files. It's updated when more are merged.
-2. Merge it when you want to release. When CI has passed, the tag and the GitHub release
+3. Merge it when you want to release. When CI has passed, the tag and the GitHub release
    are created.
 
 The workflow expects that your CI workflow is called `CI`, and that your default branch is
@@ -131,8 +133,8 @@ In the workflow, add them like this:
 
 ```yaml
 jobs:
-  release:
-    uses: kexhq/changesets/.github/workflows/release.yml@main
+  changesets:
+    uses: kexhq/changesets/.github/workflows/package.yml@main
     with:
       also: src/greet/version.kex
 ```
