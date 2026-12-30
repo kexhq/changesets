@@ -98,8 +98,43 @@ fails.
 A release has everything that is on the default branch, also changes without a changeset. If
 one was forgotten, add it in any later pull request before the release.
 
-To change the text of a release, edit the changesets on the default branch. The release
-pull request is overwritten by the next update, so don't edit that directly.
+To change the text of a release, edit the changesets on the default branch. You can also
+edit `CHANGELOG.md` in the release pull request, but only right before you merge it: the
+next update overwrites it.
+
+### Without changesets
+
+If you don't want to write a changeset for every change, a release can list the merged
+pull requests instead:
+
+```yaml
+    with:
+      install-options: --approve-plugins
+      changes-from: history
+```
+
+The GitHub release then has GitHub's own "What's Changed" list, with links and authors.
+`CHANGELOG.md` has the titles:
+
+```md
+### Merged pull requests
+
+- Fix parsing of dates before 1970 (#12)
+- Add a shorter way to write weeks (#11)
+```
+
+- The changelog leaves out changes that only touch documentation, specs or files for tools.
+  GitHub lists every pull request, but you can
+  [hide some by their label](https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes#configuring-automatically-generated-release-notes).
+- Commits without a pull request are only in the changelog, with their first line.
+- The next version is a patch. For a `minor` or `major` one, add a changeset. Its text comes
+  first in both. In the changelog, it also replaces the title of its pull request.
+- There are no reminders.
+
+Users read these titles, so write them for your users. A change of `package.kex` is always
+listed, even if it only updates a tool.
+
+By hand, use `--changes-from history` with both `tey release` and `tey publish`.
 
 ### By hand
 

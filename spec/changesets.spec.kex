@@ -53,6 +53,53 @@ describe("Changesets") do
     end
   end
 
+  describe("the history") do
+    let commit(subject: String, body: String, files: String) -> String = "\u{1e}${subject}\u{1f}${body}\u{1f}\n\n${files}\n"
+    let list(log: [String]) -> String = historyList(readCommits(log.join("")))
+
+    it("uses the title and the number of a pull request") do
+      let merged   = commit("Merge pull request #12 from you/dates", "Fix old dates\n\nThey were wrong.", "M\tsrc/dates.kex")
+      let squashed = commit("Add weeks (#11)", "", "A\tsrc/weeks.kex")
+      let pushed   = commit("Fix a typo", "", "M\tsrc/weeks.kex\nM\tREADME.md")
+      Assert.equal(list([merged, squashed, pushed]), "### Merged pull requests\n\n- Fix old dates (#12)\n- Add weeks (#11)\n- Fix a typo")
+    end
+
+    it("leaves out what users don't notice") do
+      Assert.equal(list([commit("Explain dates", "", "M\tREADME.md\nM\tspec/dates.spec.kex")]), "")
+      Assert.equal(list([]), "")
+    end
+
+    it("leaves out what a changeset tells about") do
+      Assert.equal(list([commit("Add weeks", "", "A\tsrc/weeks.kex\nA\t.changeset/weeks.md")]), "")
+      Assert.equal(list([commit("Drop it", "", "M\tsrc/weeks.kex\nD\t.changeset/weeks.md")]), "### Merged pull requests\n\n- Drop it")
+    end
+
+    it("can be taken out again") do
+      let history = list([commit("Fix a typo", "", "M\tsrc/weeks.kex")])
+      Assert.equal(withoutHistory("- Adds weeks.\n\n${history}"), "- Adds weeks.")
+      Assert.equal(withoutHistory(history), "")
+      Assert.equal(withoutHistory("- Adds weeks."), "- Adds weeks.")
+    end
+
+    it("leaves the release itself out of GitHub's list") do
+      let changed = "## What's Changed\n* Add weeks by @you in https://x/11"
+      let full    = "**Full Changelog**: https://x/compare"
+      let own     = "* Release Dates 0.2.0 by @github-actions[bot] in https://x/12"
+      let bot     = "* @github-actions[bot] made their first contribution in https://x/12"
+      let person  = "* @you made their first contribution in https://x/11"
+      Assert.equal(pullRequests("${changed}\n${own}\n\n## New Contributors\n${bot}\n\n${full}", "Dates 0.2.0"),
+                   "${changed}\n\n${full}")
+      Assert.equal(pullRequests("${changed}\n\n## New Contributors\n${person}\n${bot}\n\n${full}", "Dates 0.2.0"),
+                   "${changed}\n\n## New Contributors\n${person}\n\n${full}")
+    end
+
+    it("is used only when asked for") do
+      Assert.equal(readSource(""), Ok(FromChangesets))
+      Assert.equal(readSource("history"), Ok(FromHistory))
+      Assert.truthy(readSource("commits").error?)
+    end
+  end
+
   describe("ciProblem") do
     it("lets a commit through when everything passed") do
       Assert.equal(ciProblem(readRuns("CI\tcompleted\tsuccess\nDocs\tcompleted\tskipped\n")), None)

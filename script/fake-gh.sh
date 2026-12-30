@@ -12,6 +12,11 @@ case "$1 $2" in
       */comments) if [ -e "$GH_LOG.comment" ]; then echo 77; fi ;;
     esac ;;
   "api repos/{owner}/{repo}/issues/5/comments") touch "$GH_LOG.comment" ;;
+  "api repos/you/greet/releases/generate-notes")
+    printf "## What's Changed\n* Greet in Hungarian by @you in https://github.test/pull/7\n"
+    printf '* Release Greet 0.2.1 by @github-actions[bot] in https://github.test/pull/9\n\n'
+    printf '## New Contributors\n* @github-actions[bot] made their first contribution in https://github.test/pull/9\n\n'
+    printf '**Full Changelog**: https://github.test/compare\n' ;;
   "api -X")
     case "$3" in
       DELETE) rm "$GH_LOG.comment" ;;

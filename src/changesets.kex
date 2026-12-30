@@ -26,6 +26,16 @@ record Change do
   path   : String
 end
 
+# One commit on the default branch: mostly a merged pull request.
+record Commit do
+  subject : String
+  body    : String
+  changes : [Change]
+end
+
+# Where the text of a release comes from.
+type Source = FromChangesets | FromHistory
+
 make Bump do
   # Returns a number that is larger for a larger bump.
   size :> Integer
@@ -55,6 +65,32 @@ make Change do
     !quiet? && !@path.endsWith?(".md") && @path != "tey.lock"
   end
 end
+
+make Commit do
+  # Returns what the commit did: the title of the pull request and its number,
+  # or the first line of a commit that was pushed without one.
+  let title -> String do
+    match @subject.split(" ") do
+      ["Merge", "pull", "request", number, "from" | _] when !@body.trim.empty? =>
+        "${@body.trim.lines.first.or("").trim} (${number})"
+      _ => @subject
+    end
+  end
+
+  # Returns whether the history has to tell about it: users could notice it, and
+  # no changeset in it does that already.
+  let listed? -> Bool = @changes.any?(&.noticeable?) && !@changes.any?(&.changeset?)
+end
+
+# Reads where the text of a release comes from.
+#
+# @param word [String] +changesets+, +history+, or nothing for the first
+# @return [Source or! String] the source, or what is wrong with the word
+readSource : String -> Source or! String
+let readSource("")           = Ok(FromChangesets)
+let readSource("changesets") = Ok(FromChangesets)
+let readSource("history")    = Ok(FromHistory)
+let readSource(word)         = Error("--changes-from has to be changesets or history, not `${word}`")
 
 # Reads the word for a bump.
 #
@@ -126,6 +162,47 @@ let changeList(changesets: [Changeset]) -> String do
     .join("\n")
 end
 
+# Returns the titles of the commits as a Markdown list under a heading, without
+# those that users won't notice.
+#
+# @param commits [[Commit]] the commits
+# @return [String] the heading and the list, or nothing if the list is empty
+let historyList(commits: [Commit]) -> String do
+  let titles = commits.filter(&.listed?).map { |commit| listItem(commit.title) }
+  titles.empty? then "" else "${HISTORY}\n\n${titles.join("\n")}"
+end
+
+# Returns a version's changes without the list from the history.
+#
+# @param changes [String] what the changelog says about the version
+# @return [String] only what was written in changesets
+let withoutHistory(changes: String) -> String
+  = changes.lines.takeWhile { |line| line.trim != HISTORY }.join("\n").trim
+
+# Returns the list of pull requests that GitHub writes for a release, without
+# the one that made the release, and without GitHub's own bot as a contributor.
+#
+# @param list [String] the list, in Markdown
+# @param title [String] the title of the release
+# @return [String] the list without them
+let pullRequests(list: String, title: String) -> String do
+  let own = ["* Release ${title} by ", "* @github-actions[bot] made their first contribution"]
+  let sections = list.trim.split("\n\n").map do |part|
+    part.lines.reject { |line| own.any? { |start| line.startsWith?(start) } }.join("\n")
+  end
+  sections.reject { |part| part.startsWith?("## ") && part.lines.count == 1 }.join("\n\n")
+end
+
+# How `git log` has to print the commits for +readCommits+. The separators are
+# control characters, which no message has.
+let LOG_FORMAT = "%x1e%s%x1f%b%x1f"
+
+# Reads what `git log --name-status` printed in +LOG_FORMAT+.
+#
+# @param log [String] the log
+# @return [[Commit]] the commits, in the same order
+let readCommits(log: String) -> [Commit] = log.split("\u{1e}").map(&.split("\u{1f}")).into(~readCommit)
+
 # Returns the changelog with a new version at the top.
 #
 # @param changelog [String] the changelog now, or an empty text
@@ -184,6 +261,7 @@ end
 
 private do
   let HEADING = "# Changelog"
+  let HISTORY = "### Merged pull requests"
 
   let number(digits: String) -> Integer = Integer.parse(digits).or(0)
 
@@ -206,6 +284,15 @@ private do
   readChange : [String] -> [Change]
   let readChange([status, path]) = [Change { status, path }]
   let readChange(_)              = []
+
+  readCommit : [String] -> [Commit]
+  let readCommit([subject, body, files]) = [Commit { subject, body, changes: files.lines.map(&.split("\t")).into(~readFile) }]
+  let readCommit(_)                      = []
+
+  # Git writes the status as a letter, GitHub as a word.
+  readFile : [String] -> [Change]
+  let readFile(["D", path]) = [Change { status: "removed", path }]
+  let readFile(columns)     = readChange(columns)
 
   readRun : [String] -> [Run]
   let readRun([name, status, conclusion | _]) = [Run { name, status, conclusion }]
