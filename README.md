@@ -87,8 +87,9 @@ change it in the file. Your CI also has to run on pull requests, or there are no
 No extra token is needed. In the settings of your repository, under **Actions**,
 **General**, turn on **Allow GitHub Actions to create and approve pull requests**.
 
-GitHub doesn't start CI on the release pull request, because a workflow opened it. CI runs
-after the merge, and nothing is published if it fails.
+On the release pull request, CI waits until you approve it, because a workflow opened it.
+You can also merge without it: CI runs again after the merge, and nothing is published if it
+fails.
 
 To change the text of a release, edit the changesets on the default branch. The release
 pull request is overwritten by the next update, so don't edit that directly.
