@@ -14,6 +14,10 @@ on:
         description: Other files with the version in them, separated by commas
         type: string
         default: ""
+      install-options:
+        description: Options for `tey install`, like `--approve-plugins`
+        type: string
+        default: ""
       directory:
         description: The folder of the package that depends on changesets
         type: string
@@ -21,6 +25,7 @@ on:
 
 env:
   GH_TOKEN: ${{ github.token }}
+  INSTALL_OPTIONS: ${{ inputs.install-options }}
 
 jobs:
   release:
@@ -46,7 +51,7 @@ jobs:
 
       - uses: kexhq/setup-tey@v1
 
-      - run: tey install --approve-plugins
+      - run: tey install $INSTALL_OPTIONS
 
       # Installing can rewrite tey.lock for this Kex and Erlang, which is not
       # part of the release. The plugin needs the new file, because only the
@@ -89,7 +94,7 @@ jobs:
 
       - uses: kexhq/setup-tey@v1
 
-      - run: tey install --approve-plugins
+      - run: tey install $INSTALL_OPTIONS
       - name: Remind
         working-directory: ${{ inputs.directory }}
         run: |

@@ -46,6 +46,7 @@ tey install --approve-plugins > "$work/out" 2>&1 || fail "tey install"
 # The workflow that does the rest automatically.
 tey generate changesets:gh-workflow ${TEY_PLUGIN_FLAGS:-} > "$work/out" 2>&1 || fail "tey generate"
 grep -q "uses: kexhq/changesets/.github/workflows/package.yml" .github/workflows/changesets.yml || fail "no workflow was written"
+grep -q "install-options: --approve-plugins" .github/workflows/changesets.yml || fail "the workflow has no install options"
 git add -A && git commit -qm "First" && git tag v0.1.0
 git push -q origin main v0.1.0
 
