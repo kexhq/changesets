@@ -1,12 +1,12 @@
 name: Changesets for a package
 
 # Called by the workflow of a package, which `tey generate changesets:gh-workflow`
-# writes. It runs for two events:
+# writes. It runs when CI has finished:
 #
-# - CI has finished on the default branch: publishes the release if its pull
-#   request was merged, and opens or updates the release pull request if there
-#   are new changesets.
-# - A pull request was opened or changed: reminds of a missing changeset.
+# - On the default branch it publishes the release if its pull request was
+#   merged, and opens or updates the release pull request if there are new
+#   changesets.
+# - On a pull request it reminds of a missing changeset.
 on:
   workflow_call:
     inputs:
@@ -23,9 +23,9 @@ jobs:
     name: Release
     # Only for a push: a pull request from a fork can have a branch called main.
     if: >-
-      github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push'
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch
     runs-on: ubuntu-latest
     concurrency: changesets-release
     permissions:
@@ -61,22 +61,32 @@ jobs:
 
   remind:
     name: Remind
-    if: github.event_name == 'pull_request_target' && github.head_ref != 'changesets-release'
+    if: >-
+      github.event.workflow_run.conclusion != 'cancelled' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_branch != 'changesets-release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
+    # One at a time for a branch, so there are never two reminders.
+    concurrency: changesets-remind-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
     env:
-      NUMBER: ${{ github.event.pull_request.number }}
+      HEAD: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
     steps:
-      # The branch the pull request goes to, never its own code: this job may
-      # write to the repository's pull requests, also for one from a fork.
+      # The default branch, never the code of the pull request: this job may
+      # write to pull requests, also when they are from a fork.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - uses: kexhq/setup-tey@v1
 
       - run: tey install --approve-plugins
-      - run: tey plugin changesets:remind --pull-request "$NUMBER" --unconfined
+      - name: Remind
+        run: |
+          gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$HEAD" --jq '.[].number' > "$RUNNER_TEMP/pulls"
+          while read -r number; do
+            tey plugin changesets:remind --pull-request "$number" --unconfined < /dev/null
+          done < "$RUNNER_TEMP/pulls"
