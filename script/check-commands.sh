@@ -25,6 +25,8 @@ case "$1 $2" in
   "pr list")   if [ -e "$GH_LOG.pr" ]; then echo "https://github.test/pull/1"; fi ;;
   "pr create") touch "$GH_LOG.pr"; echo "https://github.test/pull/1" ;;
   "run list")  printf 'CI\tcompleted\t%s\n' "$(cat "$GH_LOG.ci" 2>/dev/null || echo success)" ;;
+  "api -X") ;;
+  "pr edit")   echo "gh pr edit does not work everywhere" >&2; exit 1 ;;
   "release create") echo "https://github.test/releases/$3" ;;
 esac
 GH
@@ -91,6 +93,7 @@ git ls-tree -r --name-only origin/changesets/release | grep -q '^.changeset/' &&
 
 run release --also INSTALL || fail "releasing again"
 says "Updated https://github.test/pull/1"
+grep -q "api -X PATCH repos/you/greet/pulls/1 -f title=Release Greet 0.2.0" "$GH_LOG" || fail "the pull request was not updated"
 
 run publish || fail "publish before the merge"
 says "nothing to publish"

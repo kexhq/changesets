@@ -118,7 +118,7 @@ end
 
 # The changes as a Markdown list, the biggest first.
 let changeList(changesets: [Changeset]) -> String do
-  changesets.sortBy { |change| 0 - change.bump.size }.map { |change| listItem(change.text) }.join("\n")
+  changesets.sortBy { |change| -(change.bump.size) }.map { |change| listItem(change.text) }.join("\n")
 end
 
 # The changelog with a new version at the top.
