@@ -22,8 +22,8 @@ make Package do
   # Returns whether the version is an alpha, a beta or the like.
   let prerelease? -> Bool = @version.contains?("-")
 
-  # Returns the notes of the GitHub release: which Kex the package needs, what
-  # changed, and how to add it to a project.
+  # Returns the notes of the GitHub release: which Kex the package needs, unless
+  # the changes say it, what changed, and how to add it to a project.
   #
   # @param repository [String] the repository on GitHub, like +kexhq/harmat+
   # @param changes [String] what changed, in Markdown
@@ -31,14 +31,15 @@ make Package do
   let notes(repository: String, changes: String) -> String do
     let command = "tey add ${@name} --git https://github.com/${repository} --tag ${tag}"
     let install = ["```sh", command, "```"].join("\n")
-    [needs, changes, install].reject(&.empty?).join("\n\n") + "\n"
+    let intro   = changes.contains?(needs) then "" else "**${title} ${needs}.**"
+    [intro, changes, install].reject(&.empty?).join("\n\n") + "\n"
   end
 
   private do
     let needs -> String do
       return "" if @kex.empty?
-      return "**${title} needs Kex `${@kex}`.**" if !@kex.startsWith?(">= ")
-      "**${title} needs Kex ${@kex.drop(3)} or newer.**"
+      return "needs Kex `${@kex}`" if !@kex.startsWith?(">= ")
+      "needs Kex ${@kex.drop(3)} or newer"
     end
   end
 end
