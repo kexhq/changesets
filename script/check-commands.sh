@@ -140,4 +140,14 @@ printf 'modified\tsrc/greet.kex\nadded\t.changeset/a.md\n' > "$GH_LOG.files"
 run remind --pull-request 5 || fail "remind with a changeset"
 says "Removed the reminder"
 [ ! -e "$GH_LOG.comment" ] || fail "the reminder is still there"
+
+# A version set by hand is released as it is, and the pull request says so.
+grep -q "so the version stays the same" "$GH_LOG" && fail "said that a raised version stays the same"
+sed 's/version("0.2.0")/version("1.0.0-rc.1")/' package.kex > "$work/package.kex" && cp "$work/package.kex" package.kex
+run add --bump major --text "Greets in a new way." || fail "add"
+git add -A && git commit -qm "Start 1.0.0" && git push -q origin HEAD:main
+run release || fail "release with the version set by hand"
+grep -q "Release Greet 1.0.0-rc.1" "$GH_LOG" || fail "the version set by hand was changed"
+grep -q "1.0.0-rc.1 isn't released yet, so the version stays the same" "$GH_LOG" || fail "did not say why the version stays"
+
 echo "The commands work."
