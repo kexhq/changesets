@@ -123,6 +123,34 @@ run remind --pull-request 5 || fail "remind with a changeset"
 says "Removed the reminder"
 [ ! -e "$GH_LOG.comment" ] || fail "the reminder is still there"
 
+# The text can come from the history: the pull requests merged since v0.2.0.
+merge_pull_request() { # number, title, file
+  git checkout -q -b "pull-$1" && echo "$2" >> "$3" && git add "$3" && git commit -qm "wip"
+  git checkout -q --detach HEAD~1
+  git merge -q --no-ff -m "Merge pull request #$1 from you/pull-$1" -m "$2" "pull-$1"
+}
+merge_pull_request 7 "Greet in Hungarian" src/hungarian.txt
+merge_pull_request 8 "Explain greeting" README.md
+git push -q origin HEAD:main
+run release || fail "release without changesets, but with changes"
+says "There are no changesets on main"
+run release --changes-from commits && fail "a source that does not exist was taken"
+says "has to be changesets or history"
+run release --changes-from history || fail "release from the history"
+git fetch -q
+released package.kex | grep -q 'version("0.2.1")' || fail "the history did not raise a patch"
+released CHANGELOG.md > "$work/out"
+says "- Greet in Hungarian (#7)"
+says "- Later"
+grep -q "Explain greeting\|wip\|Merge" "$work/out" && fail "the history lists too much"
+run add --bump minor --message "Greets in every language." || fail "add"
+git add -A && git commit -qm "Greet in every language" && git push -q origin HEAD:main
+run release --changes-from history --preview true || fail "preview of the history with a changeset"
+says "Greet 0.3.0"
+says "- Greets in every language."
+says "- Greet in Hungarian (#7)"
+git rm -q .changeset/greets-in-every-language.md && git commit -qm "Remove it" && git push -q origin HEAD:main
+
 # A version set by hand is released as it is, and the pull request says so.
 grep -q "so the version stays the same" "$GH_LOG" && fail "said that a raised version stays the same"
 sed 's/version("0.2.0")/version("1.0.0-rc.1")/' package.kex > "$work/package.kex" && cp "$work/package.kex" package.kex

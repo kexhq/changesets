@@ -98,8 +98,36 @@ fails.
 A release has everything that is on the default branch, also changes without a changeset. If
 one was forgotten, add it in any later pull request before the release.
 
-To change the text of a release, edit the changesets on the default branch. The release
-pull request is overwritten by the next update, so don't edit that directly.
+To change the text of a release, edit the changesets on the default branch. You can also
+edit `CHANGELOG.md` in the release pull request, but only right before you merge it: the
+next update overwrites it.
+
+### Without changesets
+
+If you don't want to write a changeset for every change, the text can come from the
+titles of the merged pull requests:
+
+```yaml
+    with:
+      install-options: --approve-plugins
+      changes-from: history
+```
+
+```md
+- Fix parsing of dates before 1970 (#12)
+- Add a shorter way to write weeks (#11)
+```
+
+- Commits without a pull request are listed with their first line.
+- Changes that only touch documentation, specs or files for tools are left out.
+- The next version is a patch. For a `minor` or `major` one, add a changeset. Its text comes
+  first, and replaces the title of the pull request it's in.
+- There are no reminders.
+
+Users read these titles, so write them for your users. A change of `package.kex` is always
+listed, even if it only updates a tool.
+
+By hand, it's `tey release --changes-from history`.
 
 ### By hand
 

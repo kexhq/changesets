@@ -4,12 +4,17 @@ name: Changesets for a package
 # writes. It runs when CI has finished:
 #
 # - On the default branch it publishes the release if its pull request was
-#   merged, and opens or updates the release pull request if there are new
-#   changesets.
-# - On a pull request it reminds of a missing changeset.
+#   merged, and opens or updates the release pull request if there is something
+#   new to release.
+# - On a pull request it reminds of a missing changeset, unless the text of a
+#   release comes from the history.
 on:
   workflow_call:
     inputs:
+      changes-from:
+        description: Where the text of a release comes from, `changesets` or `history`
+        type: string
+        default: ""
       version-files:
         description: Other files with the version in them, separated by commas
         type: string
@@ -42,6 +47,7 @@ jobs:
       contents: write
       pull-requests: write
     env:
+      CHANGES_FROM: ${{ inputs.changes-from }}
       VERSION_FILES: ${{ inputs.version-files }}
     steps:
       - uses: actions/checkout@v7
@@ -67,12 +73,18 @@ jobs:
       # Tey can sandbox plugins only on macOS.
       - run: tey plugin changesets:publish --unconfined
         working-directory: ${{ inputs.directory }}
-      - run: tey plugin changesets:release ${VERSION_FILES:+--version-files "$VERSION_FILES"} --unconfined
+      # Options that are not set are left out: an older changesets may not know them.
+      - run: >-
+          tey plugin changesets:release
+          ${CHANGES_FROM:+--changes-from "$CHANGES_FROM"}
+          ${VERSION_FILES:+--version-files "$VERSION_FILES"}
+          --unconfined
         working-directory: ${{ inputs.directory }}
 
   remind:
     name: Remind
     if: >-
+      inputs.changes-from != 'history' &&
       github.event.workflow_run.conclusion != 'cancelled' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_branch != 'changesets-release'
