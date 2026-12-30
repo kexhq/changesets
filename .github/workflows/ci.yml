@@ -14,8 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: kexhq/setup-tey@v1
-      - run: tey install
+      - run: tey install --approve-plugins
       - run: tey test
       - run: script/check-commands.sh
+        env:
+          TEY_PLUGIN_FLAGS: --unconfined
+      - run: script/check-own-release.sh
         env:
           TEY_PLUGIN_FLAGS: --unconfined

@@ -150,7 +150,19 @@ The version has to appear exactly once in each file.
 ```sh
 tey test                    # runs the specs
 script/check-commands.sh    # runs a whole release in a temporary repository
+script/check-own-release.sh # does the same with a copy of changesets itself
 ```
+
+changesets releases itself, through the small package in `release/`. Add a changeset from
+there:
+
+```sh
+cd release
+tey plugin changesets:add --bump patch --text "What changed"
+```
+
+If a broken version gets on `main`, it can't release its own fix. Then set the version,
+write the changelog, and create the tag and the GitHub release by hand.
 
 ## License
 

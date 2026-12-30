@@ -17,29 +17,7 @@ export GH_LOG="$work/gh.log" PATH="$work/bin:$PATH"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 
-cat > "$work/bin/gh" <<'GH'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "$GH_LOG"
-case "$1 $2" in
-  "repo view") echo "you/greet main" ;;
-  "pr list")   if [ -e "$GH_LOG.pr" ]; then echo 1; fi ;;
-  "pr create") touch "$GH_LOG.pr"; echo "https://github.test/pull/1" ;;
-  "run list")  printf 'CI\tcompleted\t%s\n' "$(cat "$GH_LOG.ci" 2>/dev/null || echo success)" ;;
-  "api --paginate")
-    case "$3" in
-      */files)    cat "$GH_LOG.files" ;;
-      */comments) if [ -e "$GH_LOG.comment" ]; then echo 77; fi ;;
-    esac ;;
-  "api repos/{owner}/{repo}/issues/5/comments") touch "$GH_LOG.comment" ;;
-  "api -X")
-    case "$3" in
-      DELETE) rm "$GH_LOG.comment" ;;
-      *)      echo "https://github.test/pull/1" ;;
-    esac ;;
-  "pr edit")   echo "gh pr edit does not work everywhere" >&2; exit 1 ;;
-  "release create") echo "https://github.test/releases/$3" ;;
-esac
-GH
+cp "$plugin/script/fake-gh.sh" "$work/bin/gh"
 chmod +x "$work/bin/gh"
 
 fail() { echo "FAILED: $1" >&2; cat "$work/out" >&2; exit 1; }
