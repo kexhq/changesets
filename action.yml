@@ -1,0 +1,94 @@
+name: Release a Tey package
+description: >-
+  Releases the version package.kex names: checks that it can be released, runs
+  a check of your own, then creates the tag and the GitHub release.
+author: kexhq
+branding:
+  icon: tag
+  color: green
+
+inputs:
+  check:
+    description: A command to run before the release, in the package's folder. Nothing is released when it fails
+    required: false
+    default: ""
+  notes:
+    description: What to say at the top of the release notes, in Markdown
+    required: false
+    default: ""
+  draft:
+    description: Create a draft, to edit the notes before publishing. The tag is created when you publish it
+    required: false
+    default: "false"
+  dry-run:
+    description: Check everything and show the notes, but release nothing
+    required: false
+    default: "false"
+  kex-version:
+    description: The Kex to install, a version or `latest`
+    required: false
+    default: latest
+  token:
+    description: Token that creates the release
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: The version, for example 0.5.1
+    value: ${{ steps.plan.outputs.version }}
+  tag:
+    description: The tag, for example v0.5.1
+    value: ${{ steps.plan.outputs.tag }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ github.sha }}
+
+    - uses: kexhq/setup-tey@v1
+      with:
+        kex-version: ${{ inputs.kex-version }}
+
+    # A few seconds, and a broken script fails here instead of releasing.
+    - name: Test the release script
+      shell: bash
+      run: kex "$GITHUB_ACTION_PATH/release.spec.kex"
+
+    - name: Check that this can be released
+      id: plan
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        INPUT_NOTES: ${{ inputs.notes }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        NOTES_FILE: ${{ runner.temp }}/release-notes.md
+      run: kex "$GITHUB_ACTION_PATH/release.kex"
+
+    - name: Run the package's own check
+      if: inputs.check != ''
+      shell: bash
+      env:
+        CHECK: ${{ inputs.check }}
+        RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+        RELEASE_TAG: ${{ steps.plan.outputs.tag }}
+      run: bash -euo pipefail -c "$CHECK"
+
+    # Last, so a tag always names something that was published.
+    - name: Release
+      if: inputs.dry-run != 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TAG: ${{ steps.plan.outputs.tag }}
+        TITLE: ${{ steps.plan.outputs.title }}
+        PRERELEASE: ${{ steps.plan.outputs.prerelease }}
+        DRAFT: ${{ inputs.draft }}
+        NOTES_FILE: ${{ runner.temp }}/release-notes.md
+      run: |
+        set -euo pipefail
+        gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          --title "$TITLE" --notes-file "$NOTES_FILE" \
+          --prerelease="$PRERELEASE" --draft="$DRAFT"
