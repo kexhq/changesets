@@ -84,6 +84,10 @@ It adds a small workflow, `.github/workflows/changesets.yml`. From then on:
 The workflow runs after your CI, and expects that it's called `CI`. If it has another name,
 change it in the file. Your CI also has to run on pull requests, or there are no reminders.
 
+The workflow runs `tey install` with the `install-options` in the file. The generator writes
+`--approve-plugins` there, because Tey can ask to approve a plugin, and nobody can answer in
+a workflow. This approves every plugin in your `package.kex`.
+
 No extra token is needed. In the settings of your repository, under **Actions**,
 **General**, turn on **Allow GitHub Actions to create and approve pull requests**.
 
@@ -140,6 +144,7 @@ jobs:
   changesets:
     uses: kexhq/changesets/.github/workflows/package.yml@main
     with:
+      install-options: --approve-plugins
       version-files: src/greet/version.kex
 ```
 

@@ -17,3 +17,5 @@ jobs:
     uses: ./.github/workflows/package.yml
     with:
       directory: release
+      # Approves the plugins in package.kex, because nobody can answer Tey here.
+      install-options: --approve-plugins
