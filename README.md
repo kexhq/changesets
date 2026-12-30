@@ -10,8 +10,8 @@ for JavaScript.
 
 ## Add it to your package
 
-You need [`gh`](https://cli.github.com), logged in to GitHub. Add this to your
-`package.kex`:
+You need Kex 0.4.1 or newer, and [`gh`](https://cli.github.com) logged in to GitHub.
+Add this to your `package.kex`:
 
 ```ruby
 group :dev do
@@ -22,6 +22,12 @@ end
 Then run `tey install`. Tey asks if the plugin may write in your project and run
 `git` and `gh`. It's in the `dev` group, so people who use your package don't get
 it.
+
+Commit `tey.lock` too: your answer is saved there, so CI doesn't have to ask. If your
+package doesn't keep its `tey.lock`, use `tey install --approve-plugins` in CI.
+
+CI also has to run when something is pushed to your default branch, because a release
+is only published if CI passed there.
 
 ## Say what changed
 
@@ -58,8 +64,8 @@ You can also write or edit the file yourself. The bump is one of these:
    ```
 
    It raises the version in `package.kex`, moves the changesets to `CHANGELOG.md`
-   and deletes their files. If you merge more changes later, run it again to
-   update the pull request.
+   and deletes their files. It uses the changesets that are already merged, not the ones
+   on your branch. If you merge more later, run it again to update the pull request.
 
 2. Merge the pull request, and wait for CI.
 
