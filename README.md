@@ -1,88 +1,114 @@
-# tey-release-package
+# changesets
 
-A GitHub Action that releases a [Tey](https://github.com/kexhq/kex) package. You start it by hand, and it creates the tag
-and the release for the version in `package.kex`.
+Releases a [Tey](https://github.com/kexhq/kex) package. You write down what
+changed while you're changing it, and the release collects it: the new version,
+the changelog and the release notes.
 
-Add `.github/workflows/release.yml` to your package:
+It's based on the idea of [Changesets](https://github.com/changesets/changesets)
+for JavaScript.
 
-```yaml
-name: Release
+## Add it to your package
 
-on:
-  workflow_dispatch:
-    inputs:
-      notes:
-        description: What's new, at the top of the release notes
-        required: false
-      draft:
-        description: Create a draft, so you can edit the notes first
-        type: boolean
-        default: false
-      dry-run:
-        description: Only check, and show the notes
-        type: boolean
-        default: false
+You need [`gh`](https://cli.github.com), logged in to GitHub. Add this to your
+`package.kex`:
 
-permissions:
-  contents: write
-  actions: read
-
-jobs:
-  release:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: kexhq/tey-release-package@v1
-        with:
-          notes: ${{ inputs.notes }}
-          draft: ${{ inputs.draft }}
-          dry-run: ${{ inputs.dry-run }}
+```ruby
+group :dev do
+  tey("changesets", git: "https://github.com/kexhq/changesets", tag: "~> 0.1")
+end
 ```
 
-To release:
+Then run `tey install`. Tey asks if the plugin may write in your project and run
+`git` and `gh`. It's in the `dev` group, so people who use your package don't get
+it.
 
-1. Raise the version in `package.kex` in a normal pull request, and merge it.
-2. Wait until CI passes on the default branch.
-3. Go to **Actions**, **Release**, **Run workflow**.
+## Say what changed
 
-## When it stops
+When you change something your users will notice, add a changeset:
 
-Nothing is released if:
+```sh
+tey plugin changesets:add --bump patch --text "Dates before 1970 work again."
+```
 
-- the person who started it isn't a maintainer or an admin of the repository
-- it wasn't started on the default branch
-- the version already has a tag or a draft
-- CI didn't pass on this commit, is still running, or never ran for the push
-- your own check fails
+This writes a small file, which you commit with your change:
 
-So the best way to protect your releases is a good CI. If your package generates
-files or adds commands to Tey, try them there the way a new user would.
+```md
+---
+bump: patch
+---
 
-## Settings
+Dates before 1970 work again.
+```
 
-| Input | |
-| --- | --- |
-| `check` | a command to run before the release, in your package's folder. It gets `RELEASE_VERSION` and `RELEASE_TAG` |
-| `notes` | Markdown for the top of the release notes |
-| `draft` | creates a draft. The tag is created when you publish it |
-| `dry-run` | checks everything and shows the notes, but releases nothing |
-| `kex-version` | the Kex to install, `latest` by default |
-| `token` | the token that creates the release, the workflow's own by default |
+You can also write or edit the file yourself. The bump is one of these:
 
-It also has two outputs, `version` and `tag`.
+| Bump | When | 1.2.3 becomes |
+| --- | --- | --- |
+| `patch` | you fixed something | 1.2.4 |
+| `minor` | you added something | 1.3.0 |
+| `major` | people have to change their code | 2.0.0 |
 
-The release notes say which Kex the package needs and how to add it to a project.
-Below that is GitHub's list of the merged pull requests.
+## Release
 
-A version like `1.0.0-rc.1` is released as a pre-release.
+1. Open the release pull request:
+
+   ```sh
+   tey plugin changesets:release
+   ```
+
+   It raises the version in `package.kex`, moves the changesets to `CHANGELOG.md`
+   and deletes their files. If you merge more changes later, run it again to
+   update the pull request.
+
+2. Merge the pull request, and wait for CI.
+
+3. Publish it:
+
+   ```sh
+   tey plugin changesets:publish
+   ```
+
+   This creates the tag and the GitHub release, with your texts as the notes. It
+   stops if CI didn't pass.
+
+To see what would happen first, add `--preview true` to `release` or `publish`.
+
+Everything runs as you, so there's no token to set up, and CI runs on the release
+pull request like on any other.
+
+## Good to know
+
+- **Editing the texts:** edit the changesets on your default branch, not the
+  release pull request. Running `release` again replaces what's in there.
+- **The version is in another file too:** name it with `--also`. The version has to
+  be in it exactly once. Separate more files with commas.
+
+  ```sh
+  tey plugin changesets:release --also src/greet/version.kex
+  ```
+
+- **Picking the version yourself:** set it in `package.kex`. A version that isn't
+  released yet is used as it is.
+- **Pre-releases:** `1.0.0-rc.1` is followed by `1.0.0-rc.2`. Set the version
+  yourself when it's time for `1.0.0`.
+- **Shorter commands:** give them a name in your `package.kex`:
+
+  ```ruby
+  command("change", run: "tey plugin changesets:add", description: "Say what changed")
+  command("release", run: "tey plugin changesets:release", description: "Open the release pull request")
+  command("publish", run: "tey plugin changesets:publish", description: "Publish the release")
+  ```
+
+- **On Linux:** add `--unconfined` to each command. Tey can only limit what a
+  plugin does on macOS for now.
 
 ## Developing
 
-The checks are in `release.kex`, and `release.spec.kex` tests them:
-
 ```sh
-kex release.spec.kex
+tey test                    # the specs
+script/check-commands.sh    # the commands, in a throwaway repository
 ```
 
 ## License
 
-See [LICENSE](LICENSE).
+[MIT](LICENSE)

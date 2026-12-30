@@ -1,0 +1,173 @@
+# The three commands of the plugin:
+#
+#   tey plugin changesets:add --bump patch --text "What changed"
+#   tey plugin changesets:release
+#   tey plugin changesets:publish
+#
+# Tey runs `git` and `gh` for them, so everything happens as whoever started
+# the command.
+using Algebra, only: [traverse]
+using Changesets
+
+let FOLDER    = ".changeset"
+let CHANGELOG = "CHANGELOG.md"
+let BRANCH    = "changesets/release"
+
+# The repository on GitHub, and the branch releases are made from.
+record Repository do
+  name   : String
+  branch : String
+end
+
+# Runs a program and returns what it printed, or why it failed.
+foul run(program: String, arguments: [String]) -> String or! String do
+  let ran = TeyPlugin.run(program, arguments).try
+  if ran.exitCode != 0
+    return Error("${program} ${arguments.take(2).join(" ")} failed: ${ran.stderr.trim}")
+  end
+  return Ok(ran.stdout.trim)
+end
+
+# Finds the repository, and fetches its newest commits and tags.
+foul repository -> Repository or! String do
+  let found = run("gh", ["repo", "view", "--json", "nameWithOwner,defaultBranchRef",
+                         "--jq", `.nameWithOwner + " " + .defaultBranchRef.name`]).try
+  let branch = found.split(" ").at(1).or("main")
+  run("git", ["fetch", "--quiet", "--tags", "origin", branch]).try
+  return Ok(Repository { name: found.split(" ").first.or(""), branch })
+end
+
+# A file as it is in a commit, or "" when the commit does not have it.
+foul fileAt(commit: String, path: String) -> String = run("git", ["show", "${commit}:${path}"]).or("")
+
+foul released?(package: Package) -> Bool or! String do
+  return Ok(run("git", ["ls-remote", "--tags", "origin", "refs/tags/${package.tag}"]).try != "")
+end
+
+foul add(bump: String, text: String) -> String or! String do
+  return Error("say what changed with --text \"...\"") if text.trim.empty?
+  readBump(bump).try
+  let name  = "${FOLDER}/${fileName(text)}"
+  let taken = TeyPlugin.read("${name}.md").ok?
+  let path  = taken then "${name}-${DateTime.epochNanos}.md" else "${name}.md"
+  TeyPlugin.write(path, changesetFile(bump, text)).try
+  return Ok("Commit ${path} with your change.")
+end
+
+# The changesets in a commit, with their paths.
+foul changesetsAt(commit: String) -> [(String, Changeset)] or! String do
+  let paths = run("git", ["ls-tree", "--name-only", commit, "${FOLDER}/"]).try.lines
+    .filter { |path| path.endsWith?(".md") && !path.endsWith?("/README.md") }
+  return traverse(paths) { |path| readChangeset(path, fileAt(commit, path)).map { |changeset| (path, changeset) } }
+end
+
+# Opens the pull request that releases what is on the default branch, or
+# updates the open one. `also` names files that have the version in them too.
+foul release(also: [String], preview?: Bool) -> String or! String do
+  let repository = repository.try
+  let base       = "origin/${repository.branch}"
+  let package    = readPackage(fileAt(base, "package.kex")).try
+  let found      = changesetsAt(base).try
+  let changesets = found.map { |_, changeset| changeset }
+  return Ok("There are no changesets on ${repository.branch}, so there is nothing to release.") if found.empty?
+
+  # A version that is not out yet was set by hand, or is the package's first.
+  let out? = released?(package).try
+  if !out? && section(fileAt(base, CHANGELOG), package.version).set?
+    return Error("${package.title} is not published yet. Run changesets:publish first")
+  end
+  let version = out? then nextVersion(package.version, changesets) else package.version
+  let updated = Package { ...package, version }
+  let changes = changeList(changesets)
+  return Ok("${updated.title}\n\n${changes}") if preview?
+
+  if run("git", ["status", "--porcelain", "--untracked-files=no"]).try != ""
+    return Error("commit or stash your changes first")
+  end
+  let before = run("git", ["rev-parse", "--abbrev-ref", "HEAD"]).try
+  let start  = before == "HEAD" then run("git", ["rev-parse", "HEAD"]).try else before
+  run("git", ["switch", "--quiet", "--no-track", "-C", BRANCH, base]).try
+  let outcome = propose(repository, package, updated, changes, found.map { |path, _| path }, also)
+  # Back to where the user was. The tree was clean, so `--force` only drops
+  # what a failed release left behind.
+  run("git", ["switch", "--quiet", "--force", ...(before == "HEAD" then ["--detach"] else []), start]).try
+  return outcome
+end
+
+# Raises the version in a file that has it exactly once.
+foul rewriteVersion(path: String, old: String, version: String) -> Bool or! String do
+  let text = TeyPlugin.read(path).try
+  return Error("${path} has to have ${old} in it exactly once") if text.occurrences(old) != 1
+  return TeyPlugin.write(path, text.replace(old, version))
+end
+
+# Commits the release on its branch, pushes it and opens the pull request.
+foul propose(repository: Repository, old: Package, updated: Package, changes: String,
+             used: [String], also: [String]) -> String or! String do
+  let manifest = TeyPlugin.read("package.kex").try
+  TeyPlugin.write("package.kex", withVersion(manifest, old.version, updated.version)).try
+  let changelog = TeyPlugin.read(CHANGELOG).or("")
+  TeyPlugin.write(CHANGELOG, withSection(changelog, updated.version, changes)).try
+  # Git has to know the new files, or going back after a failure leaves them.
+  run("git", ["add", "package.kex", CHANGELOG]).try
+  traverse(also) { |path| rewriteVersion(path, old.version, updated.version) }.try
+  run("git", ["rm", "--quiet", ...used]).try
+  run("git", ["add", "package.kex", ...also]).try
+  run("git", ["commit", "--quiet", "-m", "Release ${updated.title}"]).try
+  # Nobody else commits to this branch, so it can be replaced.
+  run("git", ["push", "--quiet", "--force", "origin", BRANCH]).try
+
+  let title = "Release ${updated.title}"
+  let body  = "Merge this to release **${updated.title}**, then run `tey plugin changesets:publish`.\n\n${changes}\n"
+  let open  = run("gh", ["pr", "list", "--head", BRANCH, "--state", "open", "--json", "url", "--jq", ".[].url"]).try
+  if open.empty?
+    return run("gh", ["pr", "create", "--base", repository.branch, "--head", BRANCH, "--title", title, "--body", body])
+  end
+  run("gh", ["pr", "edit", open, "--title", title, "--body", body]).try
+  return Ok("Updated ${open}")
+end
+
+# Creates the tag and the GitHub release, once CI passed. It releases the
+# commit that merged the release pull request, whatever was merged after it.
+foul publish(preview?: Bool) -> String or! String do
+  let repository = repository.try
+  let commit = run("git", ["log", "-1", "--first-parent", "--format=%H", "origin/${repository.branch}", "--", CHANGELOG]).try
+  return Ok("There is no ${CHANGELOG} yet, so there is nothing to publish.") if commit.empty?
+  let package = readPackage(fileAt(commit, "package.kex")).try
+  return Ok("${package.title} is already published.") if released?(package).try
+  let changes = match section(fileAt(commit, CHANGELOG), package.version) do
+    Just(text) => text
+    None       => return Error("${CHANGELOG} says nothing about ${package.version}")
+  end
+
+  let runs = run("gh", ["run", "list", "--commit", commit, "--event", "push", "--limit", "100",
+                        "--json", "name,status,conclusion", "--jq", ".[] | [.name, .status, .conclusion] | @tsv"]).try
+  if let Just(problem) = ciProblem(readRuns(runs))
+    return Error(problem)
+  end
+
+  let notes = package.notes(repository.name, changes)
+  return Ok("${package.title}\n\n${notes}") if preview?
+  # GitHub creates the tag with the release, so there is never a tag without one.
+  return run("gh", ["release", "create", package.tag, "--target", commit, "--title", package.title,
+                    "--notes", notes, "--prerelease=${package.prerelease?}"])
+end
+
+main do
+  let invocation = TeyPlugin.invocation
+  let option     = ~TeyPlugin.option(invocation)
+  let preview?   = option("preview") == "true"
+  let outcome = match JSON.fields(invocation).or({})["operation"] do
+    Just("add")     => add(option("bump"), option("text"))
+    Just("release") => release(option("also").split(",").map(&.trim).reject(&.empty?), preview?)
+    Just("publish") => publish(preview?)
+    _               => Error("unknown command")
+  end
+  match outcome do
+    Ok(message)    => TeyPlugin.print(message)
+    Error(problem) => do
+      IO.printError("changesets: ${problem}")
+      System.exit(1)
+    end
+  end
+end

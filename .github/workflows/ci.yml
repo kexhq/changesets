@@ -14,5 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: kexhq/setup-tey@v1
-      - run: kex -C release.kex
-      - run: kex release.spec.kex
+      - run: tey install
+      - run: tey test
+      - run: script/check-commands.sh
+        env:
+          TEY_PLUGIN_FLAGS: --unconfined

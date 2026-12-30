@@ -1,0 +1,26 @@
+package "changesets" do
+  version("0.1.0")
+  license("MIT")
+  description("Collects what changed, and releases a Tey package from it")
+  kex(">= 0.4.1")
+
+  # Tey runs `git` and `gh` for the commands, as whoever started them, so a
+  # release needs no token of its own.
+  plugin namespace: "changesets", tey: ">= 0.2" do
+    capabilities([FS.Write.workspace, Process.Run(["git", "gh"])])
+
+    command("add", entrypoint: "commands/changesets.kex") do
+      option("bump", type: String)
+      option("text", type: String)
+    end
+
+    command("release", entrypoint: "commands/changesets.kex") do
+      option("also", type: String)
+      option("preview", type: Bool)
+    end
+
+    command("publish", entrypoint: "commands/changesets.kex") do
+      option("preview", type: Bool)
+    end
+  end
+end
