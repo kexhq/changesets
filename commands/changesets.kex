@@ -11,10 +11,12 @@ using Algebra, only: [traverse]
 using Changesets
 using Changesets.Manifest, only: [Package, readPackage, withVersion]
 
+# The release branch has no `/` in its name: Git could not make it when there is
+# already a branch called `changesets`.
 let FOLDER    = ".changeset"
 let CHANGELOG = "CHANGELOG.md"
 let MANIFEST  = "package.kex"
-let BRANCH    = "changesets/release"
+let BRANCH    = "changesets-release"
 
 # Marks the comment `remind` writes, so it finds it again.
 let REMINDER = "<!-- changesets:remind -->"
