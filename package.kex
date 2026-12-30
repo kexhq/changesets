@@ -9,7 +9,7 @@ package "changesets" do
   plugin namespace: "changesets", tey: ">= 0.2" do
     capabilities([FS.Write.workspace, Process.Run(["git", "gh"])])
 
-    generator("workflow", entrypoint: "generators/workflow.kex")
+    generator("gh-workflow", entrypoint: "generators/gh_workflow.kex")
 
     command("add", entrypoint: "commands/changesets.kex") do
       option("bump", type: String)

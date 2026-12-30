@@ -1,7 +1,7 @@
-# The `changesets:workflow` generator, as Tey runs it: the invocation on stdin,
+# The `changesets:gh-workflow` generator, as Tey runs it: the invocation on stdin,
 # the file to write on stdout.
 #
-#   tey generate changesets:workflow
+#   tey generate changesets:gh-workflow
 let WORKFLOW = `
   name: Release
 

@@ -68,7 +68,7 @@ users, like refactoring, don't need a changeset.
 Run this once, and commit the file it creates:
 
 ```sh
-tey generate changesets:workflow
+tey generate changesets:gh-workflow
 ```
 
 It adds a small workflow, `.github/workflows/release.yml`. From then on:
