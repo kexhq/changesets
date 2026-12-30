@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- The workflow has a setting `install-options`, and doesn't approve plugins by itself anymore. If you already use it, add `install-options: --approve-plugins` under `with:` in `.github/workflows/changesets.yml`.
+
 ## 0.3.0
 
 - `--text` is now called `--message`: `tey change --bump patch --message "What changed"`.
