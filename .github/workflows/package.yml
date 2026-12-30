@@ -58,7 +58,7 @@ jobs:
 
   remind:
     name: Remind
-    if: github.event_name == 'pull_request_target' && github.head_ref != 'changesets/release'
+    if: github.event_name == 'pull_request_target' && github.head_ref != 'changesets-release'
     runs-on: ubuntu-latest
     permissions:
       contents: read

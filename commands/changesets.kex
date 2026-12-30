@@ -11,10 +11,12 @@ using Algebra, only: [traverse]
 using Changesets
 using Changesets.Manifest, only: [Package, readPackage, withVersion]
 
+# The release branch has no `/` in its name: Git could not make it when there is
+# already a branch called `changesets`.
 let FOLDER    = ".changeset"
 let CHANGELOG = "CHANGELOG.md"
 let MANIFEST  = "package.kex"
-let BRANCH    = "changesets/release"
+let BRANCH    = "changesets-release"
 
 # Marks the comment `remind` writes, so it finds it again.
 let REMINDER = "<!-- changesets:remind -->"
@@ -198,7 +200,7 @@ foul propose(repository: Repository, release: Release) -> String or! String do
   git(["commit", "--quiet", "--all", "-m", "Release ${updated.title}"]).try
   # Nobody else commits to this branch, so it can be replaced.
   git(["push", "--quiet", "--force", "origin", BRANCH]).try
-  return savePullRequest(repository, updated.title, changes)
+  return savePullRequest(repository, release)
 end
 
 # Raises the version in a file that has it exactly once.
@@ -209,9 +211,12 @@ foul raiseVersion(path: String, current: String, updated: String) -> Bool or! St
 end
 
 # Opens the pull request, or updates the open one.
-foul savePullRequest(repository: Repository, name: String, changes: String) -> String or! String do
-  let title  = "Release ${name}"
-  let body   = "Merge this to release **${name}**, then run `tey plugin changesets:publish`.\n\n${changes}\n"
+foul savePullRequest(repository: Repository, release: Release) -> String or! String do
+  let { current, updated, changes } = release
+  let title  = "Release ${updated.title}"
+  let same   = "\n\n${current.version} isn't released yet, so the version stays the same."
+  let note   = current.version == updated.version then same else ""
+  let body   = "Merge this to release **${updated.title}**. The workflow publishes it when CI has passed. Without the workflow, run `tey plugin changesets:publish` after that.${note}\n\n${changes}\n"
   let number = gh(["pr", "list", "--head", BRANCH, "--state", "open", "--json", "number", "--jq", ".[].number"]).try
   if number.empty?
     return gh(["pr", "create", "--base", repository.branch, "--head", BRANCH, "--title", title, "--body", body])

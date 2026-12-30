@@ -78,6 +78,7 @@ run add --bump huge --text "x" && fail "a bump that does not exist was taken"
 run add --bump patch --text "Says hello again." || fail "add"
 run add --bump minor --text "Greets \"everybody\"." || fail "add"
 [ -f .changeset/says-hello-again.md ] || fail "no changeset was written"
+git push -q origin main:changesets    # a branch of the user's, with a name close to ours
 git checkout -qb topic && git add -A && git commit -qm "Greet" && git push -q origin topic:main
 git fetch -q
 
@@ -96,13 +97,13 @@ run release --also package.kex && fail "a file without the version was taken"
 
 run release --also INSTALL || fail "release"
 [ "$(git branch --show-current)" = topic ] || fail "release did not go back to the branch"
-grep -q 'pr create --base main --head changesets/release --title Release Greet 0.2.0' "$GH_LOG" || fail "no pull request"
+grep -q 'pr create --base main --head changesets-release --title Release Greet 0.2.0' "$GH_LOG" || fail "no pull request"
 git fetch -q
-released() { git show "origin/changesets/release:$1"; }
+released() { git show "origin/changesets-release:$1"; }
 released package.kex | grep -q 'version("0.2.0")' || fail "the version was not raised"
 released INSTALL | grep -q 'greet 0.2.0' || fail "--also was not raised"
 released CHANGELOG.md | grep -qF -- '- Greets "everybody".' || fail "the changelog is wrong"
-git ls-tree -r --name-only origin/changesets/release | grep -q '^.changeset/' && fail "the changesets are still there"
+git ls-tree -r --name-only origin/changesets-release | grep -q '^.changeset/' && fail "the changesets are still there"
 
 run release --also INSTALL || fail "releasing again"
 says "Updated https://github.test/pull/1"
@@ -114,7 +115,7 @@ says "nothing to publish"
 # Merged, and something else after it: the merge is what gets released.
 git fetch -q
 git checkout -q --detach origin/main
-git merge -q --no-ff -m "Merge the release" origin/changesets/release
+git merge -q --no-ff -m "Merge the release" origin/changesets-release
 merge="$(git rev-parse HEAD)"
 echo later > later && git add later && git commit -qm "Later" && git push -q origin HEAD:main
 
@@ -139,4 +140,14 @@ printf 'modified\tsrc/greet.kex\nadded\t.changeset/a.md\n' > "$GH_LOG.files"
 run remind --pull-request 5 || fail "remind with a changeset"
 says "Removed the reminder"
 [ ! -e "$GH_LOG.comment" ] || fail "the reminder is still there"
+
+# A version set by hand is released as it is, and the pull request says so.
+grep -q "so the version stays the same" "$GH_LOG" && fail "said that a raised version stays the same"
+sed 's/version("0.2.0")/version("1.0.0-rc.1")/' package.kex > "$work/package.kex" && cp "$work/package.kex" package.kex
+run add --bump major --text "Greets in a new way." || fail "add"
+git add -A && git commit -qm "Start 1.0.0" && git push -q origin HEAD:main
+run release || fail "release with the version set by hand"
+grep -q "Release Greet 1.0.0-rc.1" "$GH_LOG" || fail "the version set by hand was changed"
+grep -q "1.0.0-rc.1 isn't released yet, so the version stays the same" "$GH_LOG" || fail "did not say why the version stays"
+
 echo "The commands work."
