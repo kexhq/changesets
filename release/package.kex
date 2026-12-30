@@ -1,0 +1,11 @@
+# Lets changesets release itself. A package cannot depend on itself in Tey
+# (kexhq/kex#1716), so this one does, and the commands are run from here:
+#
+#   cd release && tey plugin changesets:add --bump patch --message "What changed"
+package "changesets-release" do
+  version("0.0.0")
+  description("Releases changesets with changesets")
+  kex(">= 0.4.1")
+
+  tey("changesets", workspace: true)
+end

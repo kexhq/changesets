@@ -11,7 +11,7 @@ with `gh auth login`, then add this to your `package.kex`:
 
 ```ruby
 group :dev do
-  tey("changesets", git: "https://github.com/kexhq/changesets", tag: "~> 0.2")
+  tey("changesets", git: "https://github.com/kexhq/changesets", tag: "~> 0.3")
 end
 
 command("change", run: "tey plugin changesets:add", description: "Add a changeset")
@@ -25,7 +25,7 @@ Run `tey install` and approve the plugin.
 
 | Command | |
 | --- | --- |
-| `tey change --bump patch --text "..."` | adds a changeset |
+| `tey change --bump patch --message "..."` | adds a changeset |
 | `tey release` | opens the release pull request, or updates it |
 | `tey release --preview true` | only shows the next version and its changes |
 | `tey publish` | creates the tag and the GitHub release |
@@ -39,7 +39,7 @@ A changeset is a small file that describes a change. This command creates one in
 `.changeset` folder:
 
 ```sh
-tey change --bump patch --text "Fix parsing of dates before 1970."
+tey change --bump patch --message "Fix parsing of dates before 1970."
 ```
 
 ```md
@@ -150,7 +150,19 @@ The version has to appear exactly once in each file.
 ```sh
 tey test                    # runs the specs
 script/check-commands.sh    # runs a whole release in a temporary repository
+script/check-own-release.sh # does the same with a copy of changesets itself
 ```
+
+changesets releases itself, through the small package in `release/`. Add a changeset from
+there:
+
+```sh
+cd release
+tey plugin changesets:add --bump patch --message "What changed"
+```
+
+If a broken version gets on `main`, it can't release its own fix. Then set the version,
+write the changelog, and create the tag and the GitHub release by hand.
 
 ## License
 

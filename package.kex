@@ -4,6 +4,11 @@ package "changesets" do
   description("Tey package change and release manager")
   kex(">= 0.4.1")
 
+  # Only for releasing this package, see release/package.kex.
+  workspace do
+    members(["release"])
+  end
+
   # Tey runs `git` and `gh` for the commands, as whoever started them, so a
   # release needs no token of its own.
   plugin namespace: "changesets", tey: ">= 0.2" do
@@ -13,7 +18,7 @@ package "changesets" do
 
     command("add", entrypoint: "commands/changesets.kex") do
       option("bump", type: String)
-      option("text", type: String)
+      option("message", type: String)
     end
 
     command("release", entrypoint: "commands/changesets.kex") do

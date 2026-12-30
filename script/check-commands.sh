@@ -17,29 +17,7 @@ export GH_LOG="$work/gh.log" PATH="$work/bin:$PATH"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 
-cat > "$work/bin/gh" <<'GH'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "$GH_LOG"
-case "$1 $2" in
-  "repo view") echo "you/greet main" ;;
-  "pr list")   if [ -e "$GH_LOG.pr" ]; then echo 1; fi ;;
-  "pr create") touch "$GH_LOG.pr"; echo "https://github.test/pull/1" ;;
-  "run list")  printf 'CI\tcompleted\t%s\n' "$(cat "$GH_LOG.ci" 2>/dev/null || echo success)" ;;
-  "api --paginate")
-    case "$3" in
-      */files)    cat "$GH_LOG.files" ;;
-      */comments) if [ -e "$GH_LOG.comment" ]; then echo 77; fi ;;
-    esac ;;
-  "api repos/{owner}/{repo}/issues/5/comments") touch "$GH_LOG.comment" ;;
-  "api -X")
-    case "$3" in
-      DELETE) rm "$GH_LOG.comment" ;;
-      *)      echo "https://github.test/pull/1" ;;
-    esac ;;
-  "pr edit")   echo "gh pr edit does not work everywhere" >&2; exit 1 ;;
-  "release create") echo "https://github.test/releases/$3" ;;
-esac
-GH
+cp "$plugin/script/fake-gh.sh" "$work/bin/gh"
 chmod +x "$work/bin/gh"
 
 fail() { echo "FAILED: $1" >&2; cat "$work/out" >&2; exit 1; }
@@ -74,9 +52,9 @@ git push -q origin main v0.1.0
 run release || fail "release without changesets"
 says "nothing to release"
 
-run add --bump huge --text "x" && fail "a bump that does not exist was taken"
-run add --bump patch --text "Says hello again." || fail "add"
-run add --bump minor --text "Greets \"everybody\"." || fail "add"
+run add --bump huge --message "x" && fail "a bump that does not exist was taken"
+run add --bump patch --message "Says hello again." || fail "add"
+run add --bump minor --message "Greets \"everybody\"." || fail "add"
 [ -f .changeset/says-hello-again.md ] || fail "no changeset was written"
 git push -q origin main:changesets    # a branch of the user's, with a name close to ours
 git checkout -qb topic && git add -A && git commit -qm "Greet" && git push -q origin topic:main
@@ -147,7 +125,7 @@ says "Removed the reminder"
 # A version set by hand is released as it is, and the pull request says so.
 grep -q "so the version stays the same" "$GH_LOG" && fail "said that a raised version stays the same"
 sed 's/version("0.2.0")/version("1.0.0-rc.1")/' package.kex > "$work/package.kex" && cp "$work/package.kex" package.kex
-run add --bump major --text "Greets in a new way." || fail "add"
+run add --bump major --message "Greets in a new way." || fail "add"
 git add -A && git commit -qm "Start 1.0.0" && git push -q origin HEAD:main
 run release || fail "release with the version set by hand"
 grep -q "Release Greet 1.0.0-rc.1" "$GH_LOG" || fail "the version set by hand was changed"

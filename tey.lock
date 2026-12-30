@@ -1,9 +1,10 @@
 {
   "version": 1,
-  "workspace": {"members": {"changesets": "."}, "manifest_fingerprint": "0adceeee67a488edc294f9782237c4bc81dd0a1f50820f1570e605d96dcd0162"},
+  "workspace": {"members": {"changesets": ".", "changesets-release": "release"}, "manifest_fingerprint": "226f114639527d12c360830181c43bf1a007f0719e6b53a5803359308792efd7"},
   "toolchain": {"kex": "0.4.1", "kex_requirement": ">= 0.4.1", "otp": 29, "otp_requirement": ""},
   "packages": {
-    "changesets": {"version": "0.2.0", "source": "workspace", "git": "", "resolved": "", "commit": "", "subdir": "", "path": ".", "sha256": "", "groups": [], "dependencies": [], "plugins": {"changesets": "72967ea5700826ccaea3f80ebd34be91849f6c99ebc9e7f72a605ed58575183c"}, "workspace": true}
+    "changesets": {"version": "0.2.0", "source": "workspace", "git": "", "resolved": "", "commit": "", "subdir": "", "path": ".", "sha256": "", "groups": [], "dependencies": [], "plugins": {"changesets": "4de116ffa0cc0c5a9bcd579d06f2e568ff060a68138f37fe0a54820eec1b58be"}, "workspace": true},
+    "changesets-release": {"version": "0.0.0", "source": "workspace", "git": "", "resolved": "", "commit": "", "subdir": "", "path": "release", "sha256": "", "groups": [], "dependencies": ["changesets"], "plugins": {}, "workspace": true}
   },
-  "plugins": {"approvals": {}}
+  "plugins": {"approvals": {"changesets-release:changesets": "4de116ffa0cc0c5a9bcd579d06f2e568ff060a68138f37fe0a54820eec1b58be"}}
 }

@@ -1,6 +1,6 @@
 # The commands of the plugin:
 #
-#   tey plugin changesets:add --bump patch --text "What changed"
+#   tey plugin changesets:add --bump patch --message "What changed"
 #   tey plugin changesets:release
 #   tey plugin changesets:publish
 #   tey plugin changesets:remind --pull-request 12
@@ -57,7 +57,7 @@ foul execute(invocation: JSON.Value) -> String or! String do
   let option   = ~TeyPlugin.option(invocation)
   let preview? = option("preview") == "true"
   match JSON.fields(invocation).or({})["operation"] do
-    Just("add")     => add(option("bump"), option("text"))
+    Just("add")     => add(option("bump"), option("message"))
     Just("release") => release(option("version-files").split(",").map(&.trim).reject(&.empty?), preview?)
     Just("publish") => publish(preview?)
     Just("remind")  => remind(option("pull-request"))
@@ -67,7 +67,7 @@ end
 
 # Writes a changeset, for the user to commit with the change.
 foul add(bump: String, text: String) -> String or! String do
-  return Error("say what changed with --text \"...\"") if text.trim.empty?
+  return Error("say what changed with --message \"...\"") if text.trim.empty?
   readBump(bump).try
   let name   = "${FOLDER}/${fileName(text)}"
   let taken? = TeyPlugin.read("${name}.md").ok?
@@ -141,7 +141,7 @@ let reminder -> String = [
   "If users will notice the changes, add a changeset and commit it:",
   "",
   "```sh",
-  `tey plugin changesets:add --bump patch --text "What changed"`,
+  `tey plugin changesets:add --bump patch --message "What changed"`,
   "```",
   "",
   "Use `minor` for something new, and `major` if users have to change their code.",
