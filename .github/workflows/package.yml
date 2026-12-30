@@ -45,10 +45,13 @@ jobs:
       - run: tey install --approve-plugins
 
       # Installing can rewrite tey.lock for this Kex and Erlang, which is not
-      # part of the release. A package without the file has nothing to restore.
+      # part of the release. The plugin needs the new file, because only the
+      # versions in it are installed, so it is hidden from Git and not restored.
       - name: Prepare Git
         run: |
-          git checkout -- .
+          if git ls-files --error-unmatch tey.lock > /dev/null 2>&1; then
+            git update-index --skip-worktree tey.lock
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
