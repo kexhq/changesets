@@ -11,7 +11,7 @@ with `gh auth login`, then add this to your `package.kex`:
 
 ```ruby
 group :dev do
-  tey("changesets", git: "https://github.com/kexhq/changesets", tag: "~> 0.1")
+  tey("changesets", git: "https://github.com/kexhq/changesets", tag: "~> 0.2")
 end
 
 command("change", run: "tey plugin changesets:add", description: "Add a changeset")
@@ -127,10 +127,10 @@ until you set the version to `1.0.0`.
 
 ### Version in other files
 
-If the version is in other files too, list them with `--also`, separated by commas:
+If the version is in other files too, list them with `--version-files`, separated by commas:
 
 ```sh
-tey release --also src/greet/version.kex
+tey release --version-files src/greet/version.kex
 ```
 
 In the workflow, add them like this:
@@ -140,7 +140,7 @@ jobs:
   changesets:
     uses: kexhq/changesets/.github/workflows/package.yml@main
     with:
-      also: src/greet/version.kex
+      version-files: src/greet/version.kex
 ```
 
 The version has to appear exactly once in each file.

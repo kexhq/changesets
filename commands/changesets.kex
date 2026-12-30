@@ -44,7 +44,7 @@ record Release do
   updated : Package
   changes : String
   used    : [String]
-  also    : [String]
+  files   : [String]
 end
 
 make Repository do
@@ -58,7 +58,7 @@ foul execute(invocation: JSON.Value) -> String or! String do
   let preview? = option("preview") == "true"
   match JSON.fields(invocation).or({})["operation"] do
     Just("add")     => add(option("bump"), option("text"))
-    Just("release") => release(option("also").split(",").map(&.trim).reject(&.empty?), preview?)
+    Just("release") => release(option("version-files").split(",").map(&.trim).reject(&.empty?), preview?)
     Just("publish") => publish(preview?)
     Just("remind")  => remind(option("pull-request"))
     _               => Error("unknown command")
@@ -77,8 +77,8 @@ foul add(bump: String, text: String) -> String or! String do
 end
 
 # Opens the pull request that releases what is on the default branch, or
-# updates the open one. `also` names files that have the version in them too.
-foul release(also: [String], preview?: Bool) -> String or! String do
+# updates the open one. `files` are the other files that have the version in them.
+foul release(files: [String], preview?: Bool) -> String or! String do
   let repository = findRepository.try
   let found      = changesetsAt(repository.newest).try
   return Ok("There are no changesets on ${repository.branch}, so there is nothing to release.") if found.empty?
@@ -91,7 +91,7 @@ foul release(also: [String], preview?: Bool) -> String or! String do
   return Ok("${updated.title}\n\n${changes}") if preview?
 
   let used = found.map { |path, _| path }
-  return onReleaseBranch(repository, Release { current, updated, changes, used, also })
+  return onReleaseBranch(repository, Release { current, updated, changes, used, files })
 end
 
 # Creates the tag and the GitHub release, once CI passed. It releases the
@@ -197,7 +197,7 @@ foul propose(repository: Repository, release: Release) -> String or! String do
   TeyPlugin.write(CHANGELOG, withSection(TeyPlugin.read(CHANGELOG).or(""), updated.version, changes)).try
   # Git has to know the new files, or going back after a failure leaves them.
   git(["add", MANIFEST, CHANGELOG]).try
-  traverse(release.also) { |path| raiseVersion(path, release.current.version, updated.version) }.try
+  traverse(release.files) { |path| raiseVersion(path, release.current.version, updated.version) }.try
   git(["rm", "--quiet", ...release.used]).try
   git(["commit", "--quiet", "--all", "-m", "Release ${updated.title}"]).try
   # Nobody else commits to this branch, so it can be replaced.

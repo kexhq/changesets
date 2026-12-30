@@ -10,7 +10,7 @@ name: Changesets for a package
 on:
   workflow_call:
     inputs:
-      also:
+      version-files:
         description: Other files with the version in them, separated by commas
         type: string
         default: ""
@@ -33,7 +33,7 @@ jobs:
       contents: write
       pull-requests: write
     env:
-      ALSO: ${{ inputs.also }}
+      VERSION_FILES: ${{ inputs.version-files }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -57,7 +57,7 @@ jobs:
 
       # Tey can sandbox plugins only on macOS.
       - run: tey plugin changesets:publish --unconfined
-      - run: tey plugin changesets:release --also "$ALSO" --unconfined
+      - run: tey plugin changesets:release ${VERSION_FILES:+--version-files "$VERSION_FILES"} --unconfined
 
   remind:
     name: Remind

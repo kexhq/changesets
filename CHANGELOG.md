@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- `--also` is now called `--version-files`, and `also:` in the workflow is `version-files:`. If you use them, rename them in `package.kex` and in `.github/workflows/changesets.yml`.
+- The release notes don't repeat the Kex version a package needs when a change already says it.
+
 ## 0.1.1
 
 - The reminder says that a change without a changeset is still released, when to use `minor` and `major`, and that a changeset can be added later.
