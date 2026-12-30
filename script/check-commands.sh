@@ -95,6 +95,8 @@ run release --also package.kex && fail "a file without the version was taken"
 [ "$(git branch --show-current)" = topic ] || fail "a failed release left its branch"
 [ -z "$(git status --porcelain)" ] || fail "a failed release left files behind"
 
+# As in the workflow: installing rewrote tey.lock, and that is hidden from Git.
+echo >> tey.lock && git update-index --skip-worktree tey.lock
 run release --also INSTALL || fail "release"
 [ "$(git branch --show-current)" = topic ] || fail "release did not go back to the branch"
 grep -q 'pr create --base main --head changesets-release --title Release Greet 0.2.0' "$GH_LOG" || fail "no pull request"
@@ -102,6 +104,7 @@ git fetch -q
 released() { git show "origin/changesets-release:$1"; }
 released package.kex | grep -q 'version("0.2.0")' || fail "the version was not raised"
 released INSTALL | grep -q 'greet 0.2.0' || fail "--also was not raised"
+[ "$(released tey.lock)" = "$(git show main:tey.lock)" ] || fail "tey.lock is in the release"
 released CHANGELOG.md | grep -qF -- '- Greets "everybody".' || fail "the changelog is wrong"
 git ls-tree -r --name-only origin/changesets-release | grep -q '^.changeset/' && fail "the changesets are still there"
 
