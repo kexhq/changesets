@@ -19,8 +19,7 @@ command("release", run: "tey plugin changesets:release", description: "Open the 
 command("publish", run: "tey plugin changesets:publish", description: "Publish the release")
 ```
 
-Run `tey install` and approve the plugin. The approval is saved in `tey.lock`, so commit
-that file too.
+Run `tey install` and approve the plugin.
 
 ## Commands
 
@@ -87,7 +86,9 @@ on:
   pull_request:
 ```
 
-If you don't commit `tey.lock`, use `tey install --approve-plugins` in CI.
+Install your dependencies with `tey install --approve-plugins` there. Tey asks for the
+approval again when the version of your package, Kex or Erlang changes, and nobody can
+answer in CI.
 
 ### Setting the version by hand
 
