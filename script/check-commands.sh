@@ -55,6 +55,9 @@ echo 'install greet 0.1.0' > INSTALL
 mkdir src
 printf 'module Greet do\n  let hello = "Hello!"\nend\n' > src/greet.kex
 tey install --approve-plugins > "$work/out" 2>&1 || fail "tey install"
+# The workflow that does the rest automatically.
+tey generate changesets:workflow ${TEY_PLUGIN_FLAGS:-} > "$work/out" 2>&1 || fail "tey generate"
+grep -q "uses: kexhq/changesets/.github/workflows/release.yml" .github/workflows/release.yml || fail "no workflow was written"
 git add -A && git commit -qm "First" && git tag v0.1.0
 git push -q origin main v0.1.0
 
