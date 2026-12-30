@@ -20,6 +20,12 @@ record Run do
   conclusion : String
 end
 
+# One file that a pull request changes.
+record Change do
+  status : String
+  path   : String
+end
+
 make Bump do
   # Returns a number that is larger for a larger bump.
   size :> Integer
@@ -34,6 +40,20 @@ make Run do
 
   # Returns whether the run ended without a problem.
   let passed? -> Bool = ["success", "skipped", "neutral"].contains?(@conclusion)
+end
+
+make Change do
+  # Returns whether this adds or edits a changeset.
+  let changeset? -> Bool do
+    @status != "removed" && @path.startsWith?(".changeset/") && @path.endsWith?(".md")
+  end
+
+  # Returns whether the package's users could notice a change of this file, so
+  # not its documentation, its specs, or files for tools.
+  let noticeable? -> Bool do
+    let quiet? = ["docs/", "script/", "spec/", "."].any? { |start| @path.startsWith?(start) }
+    !quiet? && !@path.endsWith?(".md") && @path != "tey.lock"
+  end
 end
 
 # Reads the word for a bump.
@@ -129,6 +149,20 @@ let section(changelog: String, version: String) -> String? do
   end
 end
 
+# Reads changes that are written one a line, as status and path with a tab
+# between them.
+#
+# @param text [String] the lines
+# @return [[Change]] the changes
+let readChanges(text: String) -> [Change] = text.lines.map(&.split("\t")).into(~readChange)
+
+# Returns whether a pull request should have a changeset and has none.
+#
+# @param changes [[Change]] the files it changes
+# @return [Bool] whether to remind of it
+let missingChangeset?(changes: [Change]) -> Bool
+  = changes.any?(&.noticeable?) && !changes.any?(&.changeset?)
+
 # Reads runs that are written one a line, as name, status and conclusion with
 # tabs between them.
 #
@@ -168,6 +202,10 @@ private do
     let lines = text.lines.map { |line| line.trim.empty? then "" else "  ${line}" }
     "- " + lines.join("\n").drop(2)
   end
+
+  readChange : [String] -> [Change]
+  let readChange([status, path]) = [Change { status, path }]
+  let readChange(_)              = []
 
   readRun : [String] -> [Run]
   let readRun([name, status, conclusion | _]) = [Run { name, status, conclusion }]

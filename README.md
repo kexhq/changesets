@@ -65,19 +65,44 @@ users, like refactoring, don't need a changeset.
 
 ## Releasing
 
-1. Run `tey release`. It opens a pull request that raises the version in `package.kex`,
-   adds the changesets to `CHANGELOG.md` and deletes their files. Only merged changesets
-   are included. If you merge more of them, run it again.
-2. Merge the pull request.
-3. When CI has passed on the default branch, run `tey publish`.
+Run this once, and commit the file it creates:
 
-To change the text of a release, edit the changesets on the default branch and run
-`tey release` again. It overwrites the pull request, so don't edit that directly.
+```sh
+tey generate changesets:gh-workflow
+```
+
+It adds a small workflow, `.github/workflows/changesets.yml`. From then on:
+
+1. A pull request without a changeset gets a comment as a reminder, unless it only changes
+   documentation, specs or files for tools. It doesn't block the merge.
+2. When changesets are merged and CI has passed, the release pull request opens
+   automatically. It raises the version in `package.kex`, adds the changesets to
+   `CHANGELOG.md` and deletes their files. It's updated when more are merged.
+3. Merge it when you want to release. When CI has passed, the tag and the GitHub release
+   are created.
+
+The workflow expects that your CI workflow is called `CI`, and that your default branch is
+`main`. If not, change them in the file.
+
+No extra token is needed. In the settings of your repository, under **Actions**,
+**General**, turn on **Allow GitHub Actions to create and approve pull requests**.
+
+GitHub doesn't start CI on the release pull request, because a workflow opened it. CI runs
+after the merge, and nothing is published if it fails.
+
+To change the text of a release, edit the changesets on the default branch. The release
+pull request is overwritten by the next update, so don't edit that directly.
+
+### By hand
+
+You can also do it from your own machine, with or without the workflow. `tey release`
+opens the pull request, and `tey publish` creates the release after the merge. CI does
+start on a pull request that you open this way.
 
 ### CI
 
-`tey publish` only works if CI has passed for the merged commit, so your workflow has to
-run on pushes to the default branch:
+A release is published only if CI has passed for the merged commit, so your CI has to run
+on pushes to the default branch:
 
 ```yaml
 on:
@@ -102,6 +127,16 @@ If the version is in other files too, list them with `--also`, separated by comm
 
 ```sh
 tey release --also src/greet/version.kex
+```
+
+In the workflow, add them like this:
+
+```yaml
+jobs:
+  changesets:
+    uses: kexhq/changesets/.github/workflows/package.yml@main
+    with:
+      also: src/greet/version.kex
 ```
 
 The version has to appear exactly once in each file.

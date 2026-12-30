@@ -25,7 +25,17 @@ case "$1 $2" in
   "pr list")   if [ -e "$GH_LOG.pr" ]; then echo 1; fi ;;
   "pr create") touch "$GH_LOG.pr"; echo "https://github.test/pull/1" ;;
   "run list")  printf 'CI\tcompleted\t%s\n' "$(cat "$GH_LOG.ci" 2>/dev/null || echo success)" ;;
-  "api -X")    echo "https://github.test/pull/1" ;;
+  "api --paginate")
+    case "$3" in
+      */files)    cat "$GH_LOG.files" ;;
+      */comments) if [ -e "$GH_LOG.comment" ]; then echo 77; fi ;;
+    esac ;;
+  "api repos/{owner}/{repo}/issues/5/comments") touch "$GH_LOG.comment" ;;
+  "api -X")
+    case "$3" in
+      DELETE) rm "$GH_LOG.comment" ;;
+      *)      echo "https://github.test/pull/1" ;;
+    esac ;;
   "pr edit")   echo "gh pr edit does not work everywhere" >&2; exit 1 ;;
   "release create") echo "https://github.test/releases/$3" ;;
 esac
@@ -55,6 +65,9 @@ echo 'install greet 0.1.0' > INSTALL
 mkdir src
 printf 'module Greet do\n  let hello = "Hello!"\nend\n' > src/greet.kex
 tey install --approve-plugins > "$work/out" 2>&1 || fail "tey install"
+# The workflow that does the rest automatically.
+tey generate changesets:gh-workflow ${TEY_PLUGIN_FLAGS:-} > "$work/out" 2>&1 || fail "tey generate"
+grep -q "uses: kexhq/changesets/.github/workflows/package.yml" .github/workflows/changesets.yml || fail "no workflow was written"
 git add -A && git commit -qm "First" && git tag v0.1.0
 git push -q origin main v0.1.0
 
@@ -117,4 +130,13 @@ grep -q "release create v0.2.0 --target $merge --title Greet 0.2.0" "$GH_LOG" ||
 git push -q origin "$merge:refs/tags/v0.2.0"
 run publish || fail "publishing twice"
 says "already published"
+printf 'modified\tsrc/greet.kex\n' > "$GH_LOG.files"
+run remind --pull-request 5 || fail "remind"
+says "Reminded"
+run remind --pull-request 5 || fail "reminding twice"
+says "already there"
+printf 'modified\tsrc/greet.kex\nadded\t.changeset/a.md\n' > "$GH_LOG.files"
+run remind --pull-request 5 || fail "remind with a changeset"
+says "Removed the reminder"
+[ ! -e "$GH_LOG.comment" ] || fail "the reminder is still there"
 echo "The commands work."

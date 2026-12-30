@@ -1,0 +1,79 @@
+name: Changesets for a package
+
+# Called by the workflow of a package, which `tey generate changesets:gh-workflow`
+# writes. It runs for two events:
+#
+# - CI has finished on the default branch: publishes the release if its pull
+#   request was merged, and opens or updates the release pull request if there
+#   are new changesets.
+# - A pull request was opened or changed: reminds of a missing changeset.
+on:
+  workflow_call:
+    inputs:
+      also:
+        description: Other files with the version in them, separated by commas
+        type: string
+        default: ""
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  release:
+    name: Release
+    # Only for a push: a pull request from a fork can have a branch called main.
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    concurrency: changesets-release
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    env:
+      ALSO: ${{ inputs.also }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - uses: kexhq/setup-tey@v1
+
+      - run: tey install --approve-plugins
+
+      # Installing can rewrite tey.lock for this Kex and Erlang, which is not
+      # part of the release. A package without the file has nothing to restore.
+      - name: Prepare Git
+        run: |
+          git checkout -- .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # Tey can sandbox plugins only on macOS.
+      - run: tey plugin changesets:publish --unconfined
+      - run: tey plugin changesets:release --also "$ALSO" --unconfined
+
+  remind:
+    name: Remind
+    if: github.event_name == 'pull_request_target' && github.head_ref != 'changesets/release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      # The branch the pull request goes to, never its own code: this job may
+      # write to the repository's pull requests, also for one from a fork.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - uses: kexhq/setup-tey@v1
+
+      - run: tey install --approve-plugins
+      - run: tey plugin changesets:remind --pull-request "$NUMBER" --unconfined

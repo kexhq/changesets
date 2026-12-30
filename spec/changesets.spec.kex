@@ -64,4 +64,22 @@ describe("Changesets") do
       Assert.equal(ciProblem([]), Just("no CI ran on this commit"))
     end
   end
+
+  describe("missingChangeset?") do
+    let missing?(lines: String) -> Bool = missingChangeset?(readChanges(lines))
+
+    it("is a change users could notice, without a changeset") do
+      Assert.truthy(missing?("modified\tsrc/greet.kex\nmodified\tREADME.md"))
+      Assert.falsy(missing?("modified\tsrc/greet.kex\nadded\t.changeset/fix.md"))
+    end
+
+    it("does not count a deleted changeset") do
+      Assert.truthy(missing?("modified\tsrc/greet.kex\nremoved\t.changeset/fix.md"))
+    end
+
+    it("leaves out documentation, specs and files for tools") do
+      Assert.falsy(missing?("modified\tREADME.md\nadded\tspec/greet.spec.kex\nmodified\t.github/workflows/ci.yml\nmodified\ttey.lock"))
+      Assert.falsy(missing?(""))
+    end
+  end
 end

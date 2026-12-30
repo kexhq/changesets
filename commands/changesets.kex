@@ -1,8 +1,9 @@
-# The three commands of the plugin:
+# The commands of the plugin:
 #
 #   tey plugin changesets:add --bump patch --text "What changed"
 #   tey plugin changesets:release
 #   tey plugin changesets:publish
+#   tey plugin changesets:remind --pull-request 12
 #
 # Tey runs `git` and `gh` for them, so everything happens as whoever started
 # the command.
@@ -14,6 +15,9 @@ let FOLDER    = ".changeset"
 let CHANGELOG = "CHANGELOG.md"
 let MANIFEST  = "package.kex"
 let BRANCH    = "changesets/release"
+
+# Marks the comment `remind` writes, so it finds it again.
+let REMINDER = "<!-- changesets:remind -->"
 
 main do
   match execute(TeyPlugin.invocation) do
@@ -54,6 +58,7 @@ foul execute(invocation: JSON.Value) -> String or! String do
     Just("add")     => add(option("bump"), option("text"))
     Just("release") => release(option("also").split(",").map(&.trim).reject(&.empty?), preview?)
     Just("publish") => publish(preview?)
+    Just("remind")  => remind(option("pull-request"))
     _               => Error("unknown command")
   end
 end
@@ -108,6 +113,37 @@ foul publish(preview?: Bool) -> String or! String do
   let details = ["--target", commit, "--title", package.title, "--notes", notes]
   return gh(["release", "create", package.tag, ...details, "--prerelease=${package.prerelease?}"])
 end
+
+# Comments on a pull request that should have a changeset and has none. Removes
+# the comment when there is one.
+foul remind(number: String) -> String or! String do
+  return Error("name the pull request with --pull-request") if number.empty?
+  let api     = "repos/{owner}/{repo}"
+  let files   = gh(["api", "--paginate", "${api}/pulls/${number}/files", "--jq", ".[] | [.status, .filename] | @tsv"]).try
+  let ours    = $`.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("${REMINDER}"))) | .id`
+  let comment = gh(["api", "--paginate", "${api}/issues/${number}/comments", "--jq", ours]).try.lines.first.or("")
+  if !missingChangeset?(readChanges(files))
+    return Ok("Nothing to remind of.") if comment.empty?
+    gh(["api", "-X", "DELETE", "${api}/issues/comments/${comment}"]).try
+    return Ok("Removed the reminder.")
+  end
+  return Ok("The reminder is already there.") if !comment.empty?
+  gh(["api", "${api}/issues/${number}/comments", "-f", "body=${reminder}"]).try
+  return Ok("Reminded of the missing changeset.")
+end
+
+let reminder -> String = [
+  REMINDER,
+  "This pull request has no changeset, so it won't be in the changelog.",
+  "",
+  "If users will notice the change, add one and commit it:",
+  "",
+  "```sh",
+  `tey plugin changesets:add --bump patch --text "What changed"`,
+  "```",
+  "",
+  "If they won't, you can ignore this."
+].join("\n")
 
 # Finds the repository, and fetches its newest commits and tags.
 foul findRepository -> Repository or! String do
