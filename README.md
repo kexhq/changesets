@@ -1,8 +1,9 @@
 # changesets
 
-Releases a [Tey](https://github.com/kexhq/kex) package. You write down what
-changed while you're changing it, and the release collects it: the new version,
-the changelog and the release notes.
+[Tey](https://github.com/kexhq/kex) package change and release manager.
+
+You write down what changed while you're changing it, and the release collects it:
+the new version, the changelog and the release notes.
 
 It's based on the idea of [Changesets](https://github.com/changesets/changesets)
 for JavaScript.

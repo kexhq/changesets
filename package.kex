@@ -1,7 +1,7 @@
 package "changesets" do
   version("0.1.0")
   license("MIT")
-  description("Collects what changed, and releases a Tey package from it")
+  description("Tey package change and release manager")
   kex(">= 0.4.1")
 
   # Tey runs `git` and `gh` for the commands, as whoever started them, so a
