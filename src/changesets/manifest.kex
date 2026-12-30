@@ -1,0 +1,117 @@
+# What `package.kex` says about a release. It is read as the Kex it is, so a
+# comment or a dependency that looks like a version is not taken for one.
+module Changesets.Manifest
+
+using Kex.AST
+using Regex, only: [matches?, regex]
+
+# A package, as its `package.kex` describes it.
+record Package do
+  name    : String
+  version : String
+  kex     : String = ""
+end
+
+make Package do
+  # Returns the Git tag of this version.
+  let tag -> String = "v${@version}"
+
+  # Returns the title of this version's release.
+  let title -> String = "${@name.capitalize} ${@version}"
+
+  # Returns whether the version is an alpha, a beta or the like.
+  let prerelease? -> Bool = @version.contains?("-")
+
+  # Returns the notes of the GitHub release: which Kex the package needs, what
+  # changed, and how to add it to a project.
+  #
+  # @param repository [String] the repository on GitHub, like +kexhq/harmat+
+  # @param changes [String] what changed, in Markdown
+  # @return [String] the notes, in Markdown
+  let notes(repository: String, changes: String) -> String do
+    let command = "tey add ${@name} --git https://github.com/${repository} --tag ${tag}"
+    let install = ["```sh", command, "```"].join("\n")
+    [needs, changes, install].reject(&.empty?).join("\n\n") + "\n"
+  end
+
+  private do
+    let needs -> String do
+      return "" if @kex.empty?
+      return "**${title} needs Kex `${@kex}`.**" if !@kex.startsWith?(">= ")
+      "**${title} needs Kex ${@kex.drop(3)} or newer.**"
+    end
+  end
+end
+
+# Reads the name, the version and the Kex requirement of a package.
+#
+# @param manifest [String] the text of a +package.kex+
+# @return [Package or! String] the package, or why it cannot be released
+let readPackage(manifest: String) -> Package or! String do
+  let (name, settings) = packageBlock(manifest).try
+  let version = versionIn(settings).try.text
+  return Error("`${version}` is not a version like 1.2.3 or 1.2.3-rc.1") if !releasable?(version)
+  Ok(Package { name, version, kex: settings["kex"].map(&.text).or("") })
+end
+
+# Returns the manifest with another version, and everything else as it was.
+#
+# @param manifest [String] the text of a +package.kex+
+# @param version [String] the version to put in it
+# @return [String or! String] the new text, or why it has no version to change
+let withVersion(manifest: String, version: String) -> String or! String do
+  let (_, settings) = packageBlock(manifest).try
+  let place = versionIn(settings).try.place
+  # The offsets count bytes, not characters.
+  let start = String.fromBytes(manifest.bytes.take(place.startOffset)).or("")
+  let rest  = String.fromBytes(manifest.bytes.drop(place.endOffset)).or("")
+  Ok("${start}\"${version}\"${rest}")
+end
+
+private do
+  # A line like `version("1.0.0")`: its text, and where that is written.
+  record Setting do
+    text  : String
+    place : Location
+  end
+
+  # The package's name, and the settings in its block.
+  let packageBlock(manifest: String) -> (String, Map<String, Setting>) or! String do
+    let program = parseLocated(manifest, "package.kex").mapError(&.message).try
+    match program.items.into(~mainBody).map(~unlocated) do
+      [Call(Identifier("package"), [name], _, Just(block))] => Ok((textOf(name), settingsIn(unlocated(block))))
+      _ => Error("package.kex has to declare a package")
+    end
+  end
+
+  let versionIn(settings: Map<String, Setting>) -> Setting or! String do
+    match settings["version"] do
+      Just(version) => Ok(version)
+      None          => Error("package.kex has no version")
+    end
+  end
+
+  let releasable?(version: String) -> Bool
+    = version.matches?(regex`^\d+\.\d+\.\d+(-(prealpha|alpha|beta|rc)(\.\d+)?)?$`)
+
+  mainBody : Node -> [Expression]
+  let mainBody(MainDef(info)) = info.body
+  let mainBody(_)             = []
+
+  unlocated : Expression -> Expression
+  let unlocated(Located(_, expression)) = expression
+  let unlocated(expression)             = expression
+
+  textOf : Expression -> String
+  let textOf(Located(_, expression)) = textOf(expression)
+  let textOf(LitString(text))        = text
+  let textOf(_)                      = ""
+
+  settingsIn : Expression -> Map<String, Setting>
+  let settingsIn(Lambda(_, body, _, _)) = Map.from(body.map(~unlocated).into(~setting))
+  let settingsIn(_)                     = Map.from([])
+
+  setting : Expression -> [(String, Setting)]
+  let setting(Call(Identifier(name), [Located(place, LitString(text))], [], None)) = [(name, Setting { text, place })]
+  let setting(_) = []
+end

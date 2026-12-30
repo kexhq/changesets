@@ -1,0 +1,67 @@
+using Changesets
+
+let change(bump: Bump, text: String) -> Changeset = Changeset { bump, text }
+
+describe("Changesets") do
+  describe("readChangeset") do
+    it("reads back the file it writes") do
+      let source = changesetFile("minor", "Adds `Query.count`.\n\nIt runs one query.")
+      Assert.equal(readChangeset("a.md", source), Ok(change(Minor, "Adds `Query.count`.\n\nIt runs one query.")))
+    end
+
+    it("says which file is wrong") do
+      Assert.equal(readChangeset("a.md", "---\nbump: huge\n---\nx"),
+                   Error("a.md: the bump has to be patch, minor or major, not `huge`"))
+      Assert.equal(readChangeset("a.md", "---\nbump: patch\n---\n"), Error("a.md does not say what changed"))
+      Assert.truthy(readChangeset("a.md", "Fixes a bug").error?)
+    end
+
+    it("names the file after the text") do
+      Assert.equal(fileName("`tey generate` works again, on every system"), "tey-generate-works-again-on-every")
+      Assert.equal(fileName("???"), "change")
+    end
+  end
+
+  describe("nextVersion") do
+    it("goes by the biggest change") do
+      Assert.equal(nextVersion("0.5.1", [change(Patch, "a")]), "0.5.2")
+      Assert.equal(nextVersion("0.5.1", [change(Patch, "a"), change(Minor, "b")]), "0.6.0")
+      Assert.equal(nextVersion("0.5.1", [change(Major, "a"), change(Minor, "b")]), "1.0.0")
+    end
+
+    it("counts a pre-release up") do
+      Assert.equal(nextVersion("1.0.0-rc.1", [change(Major, "a")]), "1.0.0-rc.2")
+      Assert.equal(nextVersion("1.0.0-beta", [change(Patch, "a")]), "1.0.0-beta.2")
+    end
+  end
+
+  describe("the changelog") do
+    let changes = changeList([change(Patch, "Fixes a bug."), change(Minor, "Adds a thing.\n\nIt is good.")])
+
+    it("lists the biggest change first") do
+      Assert.equal(changes, "- Adds a thing.\n\n  It is good.\n- Fixes a bug.")
+    end
+
+    it("puts the new version at the top") do
+      let first  = withSection("", "0.1.0", "- One.")
+      let second = withSection(first, "0.2.0", changes)
+      Assert.equal(first, "# Changelog\n\n## 0.1.0\n\n- One.\n")
+      Assert.equal(second, "# Changelog\n\n## 0.2.0\n\n${changes}\n\n## 0.1.0\n\n- One.\n")
+      Assert.equal(section(second, "0.2.0"), Just(changes))
+      Assert.equal(section(second, "0.1.0"), Just("- One."))
+      Assert.equal(section(second, "0.3.0"), None)
+    end
+  end
+
+  describe("ciProblem") do
+    it("lets a commit through when everything passed") do
+      Assert.equal(ciProblem(readRuns("CI\tcompleted\tsuccess\nDocs\tcompleted\tskipped\n")), None)
+    end
+
+    it("stops when CI failed, is running or never ran") do
+      Assert.equal(ciProblem(readRuns("CI\tcompleted\tsuccess\nSpecs\tcompleted\tfailure")), Just("CI did not pass: Specs"))
+      Assert.equal(ciProblem(readRuns("CI\tin_progress\t\n")), Just("CI is still running: CI"))
+      Assert.equal(ciProblem([]), Just("no CI ran on this commit"))
+    end
+  end
+end

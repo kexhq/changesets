@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Uses the plugin the way a package does: adds a change, opens the release pull
+# request, merges it and publishes. Git is real, with a local repository as
+# `origin`; `gh` is a stand-in that writes down what it was asked.
+#
+#   script/check-commands.sh
+#
+# TEY_PLUGIN_FLAGS is passed to `tey plugin`. On Linux it has to be
+# `--unconfined`, since Tey has a sandbox for plugins only on macOS.
+set -euo pipefail
+
+plugin="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/bin"
+export GH_LOG="$work/gh.log" PATH="$work/bin:$PATH"
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
+export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+
+cat > "$work/bin/gh" <<'GH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$GH_LOG"
+case "$1 $2" in
+  "repo view") echo "you/greet main" ;;
+  "pr list")   if [ -e "$GH_LOG.pr" ]; then echo 1; fi ;;
+  "pr create") touch "$GH_LOG.pr"; echo "https://github.test/pull/1" ;;
+  "run list")  printf 'CI\tcompleted\t%s\n' "$(cat "$GH_LOG.ci" 2>/dev/null || echo success)" ;;
+  "api -X")    echo "https://github.test/pull/1" ;;
+  "pr edit")   echo "gh pr edit does not work everywhere" >&2; exit 1 ;;
+  "release create") echo "https://github.test/releases/$3" ;;
+esac
+GH
+chmod +x "$work/bin/gh"
+
+fail() { echo "FAILED: $1" >&2; cat "$work/out" >&2; exit 1; }
+# Runs a command of the plugin and keeps what it printed.
+run() { tey plugin "changesets:$1" "${@:2}" ${TEY_PLUGIN_FLAGS:-} > "$work/out" 2>&1; }
+says() { grep -qF -- "$1" "$work/out" || fail "expected: $1"; }
+
+git init -q --bare -b main "$work/origin.git"
+git init -q -b main "$work/greet"
+cd "$work/greet"
+git remote add origin "$work/origin.git"
+cat > package.kex <<KEX
+package "greet" do
+  version("0.1.0")
+  kex(">= 0.4.1")
+
+  group :dev do
+    tey("changesets", path: "$plugin")
+  end
+end
+KEX
+echo 'install greet 0.1.0' > INSTALL
+mkdir src
+printf 'module Greet do\n  let hello = "Hello!"\nend\n' > src/greet.kex
+tey install --approve-plugins > "$work/out" 2>&1 || fail "tey install"
+git add -A && git commit -qm "First" && git tag v0.1.0
+git push -q origin main v0.1.0
+
+run release || fail "release without changesets"
+says "nothing to release"
+
+run add --bump huge --text "x" && fail "a bump that does not exist was taken"
+run add --bump patch --text "Says hello again." || fail "add"
+run add --bump minor --text "Greets \"everybody\"." || fail "add"
+[ -f .changeset/says-hello-again.md ] || fail "no changeset was written"
+git checkout -qb topic && git add -A && git commit -qm "Greet" && git push -q origin topic:main
+git fetch -q
+
+run release --preview true || fail "release --preview"
+says "Greet 0.2.0"
+[ "$(git branch --show-current)" = topic ] || fail "preview changed the branch"
+
+echo "not committed" >> INSTALL
+run release --also INSTALL && fail "released over uncommitted changes"
+says "commit or stash"
+git checkout -q INSTALL
+
+run release --also package.kex && fail "a file without the version was taken"
+[ "$(git branch --show-current)" = topic ] || fail "a failed release left its branch"
+[ -z "$(git status --porcelain)" ] || fail "a failed release left files behind"
+
+run release --also INSTALL || fail "release"
+[ "$(git branch --show-current)" = topic ] || fail "release did not go back to the branch"
+grep -q 'pr create --base main --head changesets/release --title Release Greet 0.2.0' "$GH_LOG" || fail "no pull request"
+git fetch -q
+released() { git show "origin/changesets/release:$1"; }
+released package.kex | grep -q 'version("0.2.0")' || fail "the version was not raised"
+released INSTALL | grep -q 'greet 0.2.0' || fail "--also was not raised"
+released CHANGELOG.md | grep -qF -- '- Greets "everybody".' || fail "the changelog is wrong"
+git ls-tree -r --name-only origin/changesets/release | grep -q '^.changeset/' && fail "the changesets are still there"
+
+run release --also INSTALL || fail "releasing again"
+says "Updated https://github.test/pull/1"
+grep -q "api -X PATCH repos/you/greet/pulls/1 -f title=Release Greet 0.2.0" "$GH_LOG" || fail "the pull request was not updated"
+
+run publish || fail "publish before the merge"
+says "nothing to publish"
+
+# Merged, and something else after it: the merge is what gets released.
+git fetch -q
+git checkout -q --detach origin/main
+git merge -q --no-ff -m "Merge the release" origin/changesets/release
+merge="$(git rev-parse HEAD)"
+echo later > later && git add later && git commit -qm "Later" && git push -q origin HEAD:main
+
+echo failure > "$GH_LOG.ci"
+run publish && fail "published although CI failed"
+says "CI did not pass: CI"
+rm "$GH_LOG.ci"
+
+run publish || fail "publish"
+says "https://github.test/releases/v0.2.0"
+grep -q "release create v0.2.0 --target $merge --title Greet 0.2.0" "$GH_LOG" || fail "released the wrong commit"
+
+git push -q origin "$merge:refs/tags/v0.2.0"
+run publish || fail "publishing twice"
+says "already published"
+echo "The commands work."

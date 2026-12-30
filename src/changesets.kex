@@ -1,0 +1,178 @@
+# What a release is made of: changesets, versions and the changelog. Nothing
+# here reads or writes anything; the commands do that.
+module Changesets
+
+using Regex, only: [regex, replace]
+
+# How much a change raises the version.
+type Bump = Patch | Minor | Major
+
+# One file in `.changeset`: what changed, in the words of whoever changed it.
+record Changeset do
+  bump : Bump
+  text : String
+end
+
+# One workflow run on a commit.
+record Run do
+  name       : String
+  status     : String
+  conclusion : String
+end
+
+make Bump do
+  # Returns a number that is larger for a larger bump.
+  size :> Integer
+  let size(@Patch) = 0
+  let size(@Minor) = 1
+  let size(@Major) = 2
+end
+
+make Run do
+  # Returns whether the run has ended.
+  let completed? -> Bool = @status == "completed"
+
+  # Returns whether the run ended without a problem.
+  let passed? -> Bool = ["success", "skipped", "neutral"].contains?(@conclusion)
+end
+
+# Reads the word for a bump.
+#
+# @param word [String] +patch+, +minor+ or +major+
+# @return [Bump or! String] the bump, or what is wrong with the word
+readBump : String -> Bump or! String
+let readBump("patch") = Ok(Patch)
+let readBump("minor") = Ok(Minor)
+let readBump("major") = Ok(Major)
+let readBump(word)    = Error("the bump has to be patch, minor or major, not `${word}`")
+
+# Reads a changeset: +bump: patch+ between two +---+ lines, then the text.
+#
+# @param file [String] the file's name, for the error
+# @param source [String] what is in the file
+# @return [Changeset or! String] the changeset, or what is wrong with the file
+let readChangeset(file: String, source: String) -> Changeset or! String do
+  match source.trim.lines.map(&.trimEnd) do
+    ["---", header, "---" | rest] when header.startsWith?("bump:") => do
+      let bump = readBump(header.drop(5).trim).mapError { |problem| "${file}: ${problem}" }.try
+      let text = rest.join("\n").trim
+      text.empty? then Error("${file} does not say what changed") else Ok(Changeset { bump, text })
+    end
+    _ => Error("${file} has to start with a line like `bump: patch` between two `---` lines")
+  end
+end
+
+# Returns the content of a new changeset, as +readChangeset+ reads it.
+#
+# @param word [String] the word for the bump
+# @param text [String] what changed
+# @return [String] the content of the file
+let changesetFile(word: String, text: String) -> String
+  = ["---", "bump: ${word}", "---", "", text.trim, ""].join("\n")
+
+# Returns a file name made of the first words of a text.
+#
+# @param text [String] what changed
+# @return [String] the name, without an extension
+let fileName(text: String) -> String do
+  let words = text.lowerCase.replace(regex`[^a-z0-9]+`, " ").trim.split(" ")
+  let name  = words.take(6).join("-")
+  name.empty? then "change" else name
+end
+
+# Returns the version that comes after another one.
+#
+# The biggest change decides. A pre-release only counts up: +1.0.0-rc.1+ is
+# followed by +1.0.0-rc.2+, whatever changed.
+#
+# @param version [String] the version now
+# @param changesets [[Changeset]] what changed since
+# @return [String] the next version
+let nextVersion(version: String, changesets: [Changeset]) -> String do
+  match version.split("-") do
+    [numbers, channel | _] => "${numbers}-${nextChannel(channel.split("."))}"
+    _                      => raised(version.split(".").map(~number), changesets.map(&.bump).map(&.size).max.or(0))
+  end
+end
+
+# Returns the changes as a Markdown list, the biggest first.
+#
+# @param changesets [[Changeset]] what changed
+# @return [String] the list
+let changeList(changesets: [Changeset]) -> String do
+  changesets
+    .sortBy { |change| -(change.bump.size) }
+    .map { |change| listItem(change.text) }
+    .join("\n")
+end
+
+# Returns the changelog with a new version at the top.
+#
+# @param changelog [String] the changelog now, or an empty text
+# @param version [String] the new version
+# @param changes [String] what changed in it, in Markdown
+# @return [String] the new changelog
+let withSection(changelog: String, version: String, changes: String) -> String do
+  let older = changelog.trim.lines.dropWhile { |line| line == HEADING }.join("\n").trim
+  [HEADING, "## ${version}", changes, older].reject(&.empty?).join("\n\n") + "\n"
+end
+
+# Returns what the changelog says about a version, or +None+ if it is not there.
+#
+# @param changelog [String] the changelog
+# @param version [String] the version to look for
+# @return [String?] the text under its heading
+let section(changelog: String, version: String) -> String? do
+  match changelog.lines.dropWhile { |line| line.trim != "## ${version}" } do
+    []         => None
+    [_ | rest] => Just(rest.takeWhile { |line| !line.startsWith?("## ") }.join("\n").trim)
+  end
+end
+
+# Reads runs that are written one a line, as name, status and conclusion with
+# tabs between them.
+#
+# @param text [String] the lines
+# @return [[Run]] the runs
+let readRuns(text: String) -> [Run] = text.lines.map(&.split("\t")).into(~readRun)
+
+# Returns why a commit cannot be released, or +None+ if its CI passed.
+#
+# @param runs [[Run]] the commit's workflow runs
+# @return [String?] the problem
+let ciProblem(runs: [Run]) -> String? do
+  return Just("no CI ran on this commit") if runs.empty?
+  let running = runs.reject(&.completed?)
+  return Just("CI is still running: ${names(running)}") if !running.empty?
+  let failed = runs.reject(&.passed?)
+  failed.empty? then None else Just("CI did not pass: ${names(failed)}")
+end
+
+private do
+  let HEADING = "# Changelog"
+
+  let number(digits: String) -> Integer = Integer.parse(digits).or(0)
+
+  nextChannel : [String] -> String
+  let nextChannel([name, count | _]) = "${name}.${number(count) + 1}"
+  let nextChannel(name)              = "${name.join("")}.2"
+
+  # The numbers of a version, raised by a bump of this size.
+  raised : [Integer] -> Integer -> String
+  let raised([major, minor, patch], 0) = "${major}.${minor}.${patch + 1}"
+  let raised([major, minor, _], 1)     = "${major}.${minor + 1}.0"
+  let raised(numbers, _)               = "${numbers.first.or(0) + 1}.0.0"
+
+  # The later lines are indented, so they stay in the same list item.
+  let listItem(text: String) -> String do
+    let lines = text.lines.map { |line| line.trim.empty? then "" else "  ${line}" }
+    "- " + lines.join("\n").drop(2)
+  end
+
+  readRun : [String] -> [Run]
+  let readRun([name, status, conclusion | _]) = [Run { name, status, conclusion }]
+  let readRun([name, status])                 = [Run { name, status, conclusion: "" }]
+  let readRun(_)                              = []
+
+  let names(runs: [Run]) -> String = runs.map(&.name).join(", ")
+end
