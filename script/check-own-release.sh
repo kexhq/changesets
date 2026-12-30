@@ -35,7 +35,7 @@ tey install --approve-plugins > "$work/out" 2>&1 || fail "tey install"
 git add -A && git commit -qm "First" && git tag "v$old"
 git push -q origin main "v$old"
 
-run add --bump patch --text "Releases itself." || fail "add"
+run add --bump patch --message "Releases itself." || fail "add"
 [ -f .changeset/releases-itself.md ] || fail "the changeset is in the wrong folder"
 git add -A && git commit -qm "Change" && git push -q origin main
 

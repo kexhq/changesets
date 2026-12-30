@@ -18,7 +18,7 @@ package "changesets" do
 
     command("add", entrypoint: "commands/changesets.kex") do
       option("bump", type: String)
-      option("text", type: String)
+      option("message", type: String)
     end
 
     command("release", entrypoint: "commands/changesets.kex") do

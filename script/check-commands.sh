@@ -52,9 +52,9 @@ git push -q origin main v0.1.0
 run release || fail "release without changesets"
 says "nothing to release"
 
-run add --bump huge --text "x" && fail "a bump that does not exist was taken"
-run add --bump patch --text "Says hello again." || fail "add"
-run add --bump minor --text "Greets \"everybody\"." || fail "add"
+run add --bump huge --message "x" && fail "a bump that does not exist was taken"
+run add --bump patch --message "Says hello again." || fail "add"
+run add --bump minor --message "Greets \"everybody\"." || fail "add"
 [ -f .changeset/says-hello-again.md ] || fail "no changeset was written"
 git push -q origin main:changesets    # a branch of the user's, with a name close to ours
 git checkout -qb topic && git add -A && git commit -qm "Greet" && git push -q origin topic:main
@@ -125,7 +125,7 @@ says "Removed the reminder"
 # A version set by hand is released as it is, and the pull request says so.
 grep -q "so the version stays the same" "$GH_LOG" && fail "said that a raised version stays the same"
 sed 's/version("0.2.0")/version("1.0.0-rc.1")/' package.kex > "$work/package.kex" && cp "$work/package.kex" package.kex
-run add --bump major --text "Greets in a new way." || fail "add"
+run add --bump major --message "Greets in a new way." || fail "add"
 git add -A && git commit -qm "Start 1.0.0" && git push -q origin HEAD:main
 run release || fail "release with the version set by hand"
 grep -q "Release Greet 1.0.0-rc.1" "$GH_LOG" || fail "the version set by hand was changed"
