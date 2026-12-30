@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- `--text` is now called `--message`: `tey change --bump patch --message "What changed"`.
+- The shared workflow has a setting `directory`, for a package that depends on changesets from another folder.
+
 ## 0.2.0
 
 - `--also` is now called `--version-files`, and `also:` in the workflow is `version-files:`. If you use them, rename them in `package.kex` and in `.github/workflows/changesets.yml`.

@@ -1,5 +1,5 @@
 package "changesets" do
-  version("0.2.0")
+  version("0.3.0")
   license("MIT")
   description("Tey package change and release manager")
   kex(">= 0.4.1")
