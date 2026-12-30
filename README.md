@@ -1,134 +1,115 @@
 # changesets
 
-[Tey](https://github.com/kexhq/kex) package change and release manager.
+[Tey](https://github.com/kexhq/kex) package change and release manager. It keeps the
+version, the changelog and the GitHub releases of your package up to date. Works like
+[Changesets](https://github.com/changesets/changesets) for JavaScript.
 
-When you change something in your package, you write a sentence about it. When you
-release, those sentences become your changelog and your release notes, and the new
-version is worked out for you.
+## Getting started
 
-The idea comes from [Changesets](https://github.com/changesets/changesets), which does
-this for JavaScript packages.
-
-## Install
-
-You need Kex 0.4.1 or newer, and the [GitHub CLI](https://cli.github.com) (`gh`),
-logged in.
-
-Add this to your `package.kex`:
+You will need Kex 0.4.1 or newer and the [GitHub CLI](https://cli.github.com). Log in
+with `gh auth login`, then add this to your `package.kex`:
 
 ```ruby
 group :dev do
   tey("changesets", git: "https://github.com/kexhq/changesets", tag: "~> 0.1")
 end
+
+command("change", run: "tey plugin changesets:add", description: "Add a changeset")
+command("release", run: "tey plugin changesets:release", description: "Open the release pull request")
+command("publish", run: "tey plugin changesets:publish", description: "Publish the release")
 ```
 
-Then run `tey install`. It asks if changesets can write files in your project and run
-`git` and `gh`. Say yes, and commit `tey.lock`, which remembers your answer.
+Run `tey install` and approve the plugin. The approval is saved in `tey.lock`, so commit
+that file too.
 
-People who use your package won't get changesets, because it's in the `dev` group.
+## Commands
 
-## When you change something
+| Command | |
+| --- | --- |
+| `tey change --bump patch --text "..."` | adds a changeset |
+| `tey release` | opens the release pull request, or updates it |
+| `tey release --preview true` | only shows the next version and its changes |
+| `tey publish` | creates the tag and the GitHub release |
+| `tey publish --preview true` | only shows the release notes |
 
-Run this before you commit:
+On Linux, add `--unconfined` to these commands. Tey can sandbox plugins only on macOS.
+
+## Adding a changeset
+
+A changeset is a small file that describes a change. This command creates one in the
+`.changeset` folder:
 
 ```sh
-tey plugin changesets:add --bump patch --text "Dates before 1970 work again."
+tey change --bump patch --text "Fix parsing of dates before 1970."
 ```
-
-It creates a small file in `.changeset`. Commit it together with your change. It's just
-text, so you can edit it or write it by hand:
 
 ```md
 ---
 bump: patch
 ---
 
-Dates before 1970 work again.
+Fix parsing of dates before 1970.
 ```
 
-For `--bump`, pick one of these:
+Commit it with your code. You can edit the file, or create it by hand.
 
-| | | |
+The bump decides the next version:
+
+| Bump | Used for | Example |
 | --- | --- | --- |
-| `patch` | you fixed something | 1.2.3 → 1.2.4 |
-| `minor` | you added something | 1.2.3 → 1.3.0 |
-| `major` | people have to change their code | 1.2.3 → 2.0.0 |
+| `patch` | bug fixes | 1.2.3 → 1.2.4 |
+| `minor` | new features | 1.2.3 → 1.3.0 |
+| `major` | breaking changes | 1.2.3 → 2.0.0 |
 
-Not every change needs one. If your users won't notice it, skip it.
+If there are more changesets, the biggest bump is used. Changes that don't affect your
+users, like refactoring, don't need a changeset.
 
-## When you want to release
+## Releasing
 
-First, open a pull request for the release:
+1. Run `tey release`. It opens a pull request that raises the version in `package.kex`,
+   adds the changesets to `CHANGELOG.md` and deletes their files. Only merged changesets
+   are included. If you merge more of them, run it again.
+2. Merge the pull request.
+3. When CI has passed on the default branch, run `tey publish`.
+
+To change the text of a release, edit the changesets on the default branch and run
+`tey release` again. It overwrites the pull request, so don't edit that directly.
+
+### CI
+
+`tey publish` only works if CI has passed for the merged commit, so your workflow has to
+run on pushes to the default branch:
+
+```yaml
+on:
+  push:
+    branches: [main]
+  pull_request:
+```
+
+If you don't commit `tey.lock`, use `tey install --approve-plugins` in CI.
+
+### Setting the version by hand
+
+If the version in `package.kex` isn't released yet, `tey release` uses it as it is. This
+is how you start a pre-release, like `1.0.0-rc.1`. The next one will be `1.0.0-rc.2`,
+until you set the version to `1.0.0`.
+
+### Version in other files
+
+If the version is in other files too, list them with `--also`, separated by commas:
 
 ```sh
-tey plugin changesets:release
+tey release --also src/greet/version.kex
 ```
 
-It has the new version and the updated changelog. Did you merge something else in the
-meantime? Run the command again, and the pull request is updated.
+The version has to appear exactly once in each file.
 
-When you're happy with it, merge it and wait for CI. Then:
-
-```sh
-tey plugin changesets:publish
-```
-
-That's it: your release is on GitHub, with its tag and notes.
-
-If you'd like to look before you do anything, add `--preview true` to either command.
-
-## Shorter commands
-
-Those names are long. You can add your own to `package.kex`:
-
-```ruby
-command("change", run: "tey plugin changesets:add", description: "Say what changed")
-command("release", run: "tey plugin changesets:release", description: "Open the release pull request")
-command("publish", run: "tey plugin changesets:publish", description: "Publish the release")
-```
-
-Now it's `tey change`, `tey release` and `tey publish`.
-
-## Questions
-
-**It says there are no changesets, but I just added one.**
-Merge it first. A release only has what's on your default branch.
-
-**It says no CI ran.**
-Your CI has to run on pushes to the default branch too, not only on pull requests.
-Nothing is published until it passes there.
-
-**`tey install` fails in CI.**
-Nobody is there to say yes to the question. Commit your `tey.lock`, or use
-`tey install --approve-plugins` in CI.
-
-**I'm on Linux, and it doesn't start.**
-Add `--unconfined` to the command. Tey can only limit what a plugin does on macOS, so
-on Linux you have to allow it to run without limits.
-
-**There's a typo in the release pull request.**
-Fix it in the changeset on your default branch, and run `release` again. If you fix it
-in the pull request, the next `release` overwrites it.
-
-**My version is in another file too.**
-Tell `release` about it, and it changes that one as well. The version has to be in the
-file exactly once. For more files, put commas between them.
-
-```sh
-tey plugin changesets:release --also src/greet/version.kex
-```
-
-**I want to pick the version myself.**
-Change it in `package.kex`. If that version isn't released yet, it's the one you get.
-
-**What about pre-releases?**
-After `1.0.0-rc.1` comes `1.0.0-rc.2`. When you're ready for `1.0.0`, set it yourself.
-
-## Working on changesets
+## Development
 
 ```sh
 tey test                    # runs the specs
-script/check-commands.sh    # tries a whole release in a temporary project
+script/check-commands.sh    # runs a whole release in a temporary repository
 ```
 
 ## License
