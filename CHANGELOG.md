@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- The reminder says that a change without a changeset is still released, when to use `minor` and `major`, and that a changeset can be added later.
+- The README says how CI runs on the release pull request.
+
 ## 0.1.0
 
 - The first release.
