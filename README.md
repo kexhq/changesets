@@ -91,6 +91,9 @@ On the release pull request, CI waits until you approve it, because a workflow o
 You can also merge without it: CI runs again after the merge, and nothing is published if it
 fails.
 
+A release has everything that is on the default branch, also changes without a changeset. If
+one was forgotten, add it in any later pull request before the release.
+
 To change the text of a release, edit the changesets on the default branch. The release
 pull request is overwritten by the next update, so don't edit that directly.
 

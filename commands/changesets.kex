@@ -136,15 +136,17 @@ end
 
 let reminder -> String = [
   REMINDER,
-  "This pull request has no changeset, so it won't be in the changelog.",
+  "This pull request has no changeset. Its changes will still be in the next release, but the changelog won't mention them, and they don't count for the new version.",
   "",
-  "If users will notice the change, add one and commit it:",
+  "If users will notice the changes, add a changeset and commit it:",
   "",
   "```sh",
   `tey plugin changesets:add --bump patch --text "What changed"`,
   "```",
   "",
-  "If they won't, you can ignore this."
+  "Use `minor` for something new, and `major` if users have to change their code.",
+  "",
+  "If users won't notice them, you can ignore this. You can also add the changeset later, in another pull request."
 ].join("\n")
 
 # Finds the repository, and fetches its newest commits and tags.
