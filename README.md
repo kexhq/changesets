@@ -104,8 +104,8 @@ next update overwrites it.
 
 ### Without changesets
 
-If you don't want to write a changeset for every change, the text can come from the
-titles of the merged pull requests:
+If you don't want to write a changeset for every change, a release can list the merged
+pull requests instead:
 
 ```yaml
     with:
@@ -113,21 +113,28 @@ titles of the merged pull requests:
       changes-from: history
 ```
 
+The GitHub release then has GitHub's own "What's Changed" list, with links and authors.
+`CHANGELOG.md` has the titles:
+
 ```md
+### Merged pull requests
+
 - Fix parsing of dates before 1970 (#12)
 - Add a shorter way to write weeks (#11)
 ```
 
-- Commits without a pull request are listed with their first line.
-- Changes that only touch documentation, specs or files for tools are left out.
+- The changelog leaves out changes that only touch documentation, specs or files for tools.
+  GitHub lists every pull request, but you can
+  [hide some by their label](https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes#configuring-automatically-generated-release-notes).
+- Commits without a pull request are only in the changelog, with their first line.
 - The next version is a patch. For a `minor` or `major` one, add a changeset. Its text comes
-  first, and replaces the title of the pull request it's in.
+  first in both. In the changelog, it also replaces the title of its pull request.
 - There are no reminders.
 
 Users read these titles, so write them for your users. A change of `package.kex` is always
 listed, even if it only updates a tool.
 
-By hand, it's `tey release --changes-from history`.
+By hand, use `--changes-from history` with both `tey release` and `tey publish`.
 
 ### By hand
 

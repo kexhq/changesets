@@ -32,6 +32,7 @@ package "changesets" do
     end
 
     command("publish", entrypoint: "commands/changesets.kex") do
+      option("changes-from", type: String)
       option("preview", type: Bool)
     end
   end

@@ -62,7 +62,7 @@ foul execute(invocation: JSON.Value) -> String or! String do
       let files = option("version-files").split(",").map(&.trim).reject(&.empty?)
       release(readSource(option("changes-from")).try, files, preview?)
     end
-    Just("publish") => publish(preview?)
+    Just("publish") => publish(readSource(option("changes-from")).try, preview?)
     Just("remind")  => remind(option("pull-request"))
     _               => Error("unknown command")
   end
@@ -87,7 +87,7 @@ foul release(source: Source, files: [String], preview?: Bool) -> String or! Stri
   let found      = changesetsAt(repository.newest).try
   let changesets = found.map { |_, changeset| changeset }
   let history    = historyFor(source, repository).try
-  let changes    = [changeList(changesets), history].reject(&.empty?).join("\n")
+  let changes    = [changeList(changesets), history].reject(&.empty?).join("\n\n")
   return Ok("There are no ${missing(source)} on ${repository.branch}, so there is nothing to release.") if changes.empty?
 
   let current    = readPackage(fileAt(repository.newest, MANIFEST)).try
@@ -101,7 +101,8 @@ end
 
 # Creates the tag and the GitHub release, once CI passed. It releases the
 # commit that merged the release pull request, whatever was merged after it.
-foul publish(preview?: Bool) -> String or! String do
+# If `source` is the history, GitHub's list of pull requests is in the release.
+foul publish(source: Source, preview?: Bool) -> String or! String do
   let repository = findRepository.try
   let commit     = git(["log", "-1", "--first-parent", "--format=%H", repository.newest, "--", CHANGELOG]).try
   return Ok("There is no ${CHANGELOG} yet, so there is nothing to publish.") if commit.empty?
@@ -114,11 +115,23 @@ foul publish(preview?: Bool) -> String or! String do
     return Error(problem)
   end
 
-  let notes = package.notes(repository.name, changes)
+  let notes = releaseNotes(source, repository, package, commit, changes).try
   return Ok("${package.title}\n\n${notes}") if preview?
   # GitHub creates the tag with the release, so there is never a tag without one.
   let details = ["--target", commit, "--title", package.title, "--notes", notes]
   return gh(["release", "create", package.tag, ...details, "--prerelease=${package.prerelease?}"])
+end
+
+# The text of the GitHub release. With the history, GitHub's own list replaces
+# the one in the changelog, because it has links and the authors.
+foul releaseNotes(source: Source, repository: Repository, package: Package,
+                  commit: String, changes: String) -> String or! String do
+  return Ok(package.notes(repository.name, changes)) if source == FromChangesets
+  let last     = lastTag("${commit}^")
+  let previous = last.empty? then [] else ["-f", "previous_tag_name=${last}"]
+  let details  = ["-f", "tag_name=${package.tag}", "-f", "target_commitish=${commit}", ...previous]
+  let list     = gh(["api", "repos/${repository.name}/releases/generate-notes", ...details, "--jq", ".body"]).try
+  return Ok(package.notes(repository.name, withoutHistory(changes)) + "\n" + pullRequests(list, package.title))
 end
 
 # Comments on a pull request that should have a changeset and has none. Removes
@@ -176,12 +189,16 @@ end
 # Nothing if the text comes only from changesets.
 foul historyFor(source: Source, repository: Repository) -> String or! String do
   return Ok("") if source == FromChangesets
-  let last    = git(["describe", "--tags", "--abbrev=0", "--match", "v*.*.*", repository.newest]).or("")
+  let last    = lastTag(repository.newest)
   let commits = last.empty? then repository.newest else "${last}..${repository.newest}"
   let files   = ["--first-parent", "--diff-merges=first-parent", "--name-status", "--no-renames"]
   let log     = git(["-c", "core.quotePath=false", "log", ...files, "--format=${LOG_FORMAT}", commits]).try
   return Ok(historyList(readCommits(log)))
 end
+
+# The newest version tag before or at a commit, or "" if there is none.
+foul lastTag(commit: String) -> String
+  = git(["describe", "--tags", "--abbrev=0", "--match", "v*.*.*", commit]).or("")
 
 # What a release would need, for the message that there is none.
 missing : Source -> String

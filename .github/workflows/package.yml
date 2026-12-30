@@ -70,10 +70,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # Tey can sandbox plugins only on macOS.
-      - run: tey plugin changesets:publish --unconfined
+      # Tey can sandbox plugins only on macOS. Options that are not set are left
+      # out: an older changesets may not know them.
+      - run: tey plugin changesets:publish ${CHANGES_FROM:+--changes-from "$CHANGES_FROM"} --unconfined
         working-directory: ${{ inputs.directory }}
-      # Options that are not set are left out: an older changesets may not know them.
       - run: >-
           tey plugin changesets:release
           ${CHANGES_FROM:+--changes-from "$CHANGES_FROM"}

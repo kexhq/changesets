@@ -162,13 +162,36 @@ let changeList(changesets: [Changeset]) -> String do
     .join("\n")
 end
 
-# Returns the titles of the commits as a Markdown list, without those that users
-# won't notice.
+# Returns the titles of the commits as a Markdown list under a heading, without
+# those that users won't notice.
 #
 # @param commits [[Commit]] the commits
-# @return [String] the list
-let historyList(commits: [Commit]) -> String
-  = commits.filter(&.listed?).map { |commit| listItem(commit.title) }.join("\n")
+# @return [String] the heading and the list, or nothing if the list is empty
+let historyList(commits: [Commit]) -> String do
+  let titles = commits.filter(&.listed?).map { |commit| listItem(commit.title) }
+  titles.empty? then "" else "${HISTORY}\n\n${titles.join("\n")}"
+end
+
+# Returns a version's changes without the list from the history.
+#
+# @param changes [String] what the changelog says about the version
+# @return [String] only what was written in changesets
+let withoutHistory(changes: String) -> String
+  = changes.lines.takeWhile { |line| line.trim != HISTORY }.join("\n").trim
+
+# Returns the list of pull requests that GitHub writes for a release, without
+# the one that made the release, and without GitHub's own bot as a contributor.
+#
+# @param list [String] the list, in Markdown
+# @param title [String] the title of the release
+# @return [String] the list without them
+let pullRequests(list: String, title: String) -> String do
+  let own = ["* Release ${title} by ", "* @github-actions[bot] made their first contribution"]
+  let sections = list.trim.split("\n\n").map do |part|
+    part.lines.reject { |line| own.any? { |start| line.startsWith?(start) } }.join("\n")
+  end
+  sections.reject { |part| part.startsWith?("## ") && part.lines.count == 1 }.join("\n\n")
+end
 
 # How `git log` has to print the commits for +readCommits+. The separators are
 # control characters, which no message has.
@@ -238,6 +261,7 @@ end
 
 private do
   let HEADING = "# Changelog"
+  let HISTORY = "### Merged pull requests"
 
   let number(digits: String) -> Integer = Integer.parse(digits).or(0)
 
