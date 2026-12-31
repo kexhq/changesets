@@ -75,14 +75,14 @@ It adds a small workflow, `.github/workflows/changesets.yml`. From then on:
 
 1. A pull request without a changeset gets a comment as a reminder, unless it only changes
    documentation, specs or files for tools. It doesn't block the merge.
-2. When changesets are merged and CI has passed, the release pull request opens
-   automatically. It raises the version in `package.kex`, adds the changesets to
+2. When changesets are merged, the release pull request opens automatically, without
+   waiting for CI. It raises the version in `package.kex`, adds the changesets to
    `CHANGELOG.md` and deletes their files. It's updated when more are merged.
 3. Merge it when you want to release. When CI has passed, the tag and the GitHub release
    are created.
 
-The workflow runs after your CI, and expects that it's called `CI`. If it has another name,
-change it in the file. Your CI also has to run on pull requests, or there are no reminders.
+The workflow runs when your CI starts and when it finishes, and expects that it's called
+`CI`. If it has another name, change it in the file. Your CI also has to run on pull requests, or there are no reminders.
 
 The workflow runs `tey install` with the `install-options` in the file. The generator writes
 `--approve-plugins` there, because Tey can ask to approve a plugin, and nobody can answer in

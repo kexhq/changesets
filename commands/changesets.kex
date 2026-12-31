@@ -91,7 +91,13 @@ foul release(source: Source, files: [String], preview?: Bool) -> String or! Stri
   return Ok("There are no ${missing(source)} on ${repository.branch}, so there is nothing to release.") if changes.empty?
 
   let current    = readPackage(fileAt(repository.newest, MANIFEST)).try
-  let version    = versionToRelease(repository, current, changesets).try
+  let released?  = released?(current).try
+  let waiting?   = !released? && section(fileAt(repository.newest, CHANGELOG), current.version).set?
+  return Ok("${current.title} is not published yet. The next release can be prepared after changesets:publish.") if waiting?
+
+  # A version that is not out yet was set by hand, or is the package's first,
+  # and is released as it is.
+  let version    = released? then nextVersion(current.version, changesets) else current.version
   let updated    = Package { ...current, version }
   return Ok("${updated.title}\n\n${changes}") if preview?
 
@@ -204,15 +210,6 @@ foul lastTag(commit: String) -> String
 missing : Source -> String
 let missing(FromChangesets) = "changesets"
 let missing(FromHistory)    = "new changes"
-
-# The version to release. One that is not out yet was set by hand, or is the
-# package's first, and is released as it is.
-foul versionToRelease(repository: Repository, current: Package, changesets: [Changeset]) -> String or! String do
-  return Ok(nextVersion(current.version, changesets)) if released?(current).try
-  let waiting? = section(fileAt(repository.newest, CHANGELOG), current.version).set?
-  return Error("${current.title} is not published yet, run changesets:publish first") if waiting?
-  return Ok(current.version)
-end
 
 # Proposes the release from its own branch, and goes back to where the user was.
 foul onReleaseBranch(repository: Repository, release: Release) -> String or! String do

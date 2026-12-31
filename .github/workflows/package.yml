@@ -1,13 +1,17 @@
 name: Changesets for a package
 
 # Called by the workflow of a package, which `tey generate changesets:gh-workflow`
-# writes. It runs when CI has finished:
+# writes. It runs when CI starts and when it has finished:
 #
-# - On the default branch it publishes the release if its pull request was
-#   merged, and opens or updates the release pull request if there is something
-#   new to release.
-# - On a pull request it reminds of a missing changeset, unless the text of a
-#   release comes from the history.
+# - When CI starts on the default branch, it opens or updates the release pull
+#   request if there is something new to release.
+# - When CI has passed there, it publishes the release if its pull request was
+#   merged, and updates the release pull request again.
+# - When CI has finished on a pull request, it reminds of a missing changeset,
+#   unless the text of a release comes from the history.
+#
+# It has no `push` trigger, because publishing needs every workflow that a push
+# started to pass, and this one would be among them.
 on:
   workflow_call:
     inputs:
@@ -33,17 +37,51 @@ env:
   INSTALL_OPTIONS: ${{ inputs.install-options }}
 
 jobs:
-  release:
-    name: Release
+  publish:
+    name: Publish
     # Only for a push: a pull request from a fork can have a branch called main.
     if: >-
+      github.event.action == 'completed' &&
       github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    # Not shared with the release pull request: GitHub keeps only the newest
+    # waiting job of a group, so a later merge could cancel a release.
+    concurrency: changesets-publish
+    permissions:
+      actions: read
+      contents: write
+    env:
+      CHANGES_FROM: ${{ inputs.changes-from }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - uses: kexhq/setup-tey@v1
+
+      - run: tey install $INSTALL_OPTIONS
+
+      # Tey can sandbox plugins only on macOS. Options that are not set are left
+      # out: an older changesets may not know them.
+      - run: tey plugin changesets:publish ${CHANGES_FROM:+--changes-from "$CHANGES_FROM"} --unconfined
+        working-directory: ${{ inputs.directory }}
+
+  release:
+    name: Release pull request
+    needs: publish
+    # When CI starts, and again after publishing: until a merged release is
+    # published, the next one cannot be prepared.
+    if: >-
+      !cancelled() &&
+      (github.event.action == 'requested' || needs.publish.result == 'success') &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == github.event.repository.default_branch
     runs-on: ubuntu-latest
     concurrency: changesets-release
     permissions:
-      actions: read
       contents: write
       pull-requests: write
     env:
@@ -70,10 +108,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # Tey can sandbox plugins only on macOS. Options that are not set are left
-      # out: an older changesets may not know them.
-      - run: tey plugin changesets:publish ${CHANGES_FROM:+--changes-from "$CHANGES_FROM"} --unconfined
-        working-directory: ${{ inputs.directory }}
       - run: >-
           tey plugin changesets:release
           ${CHANGES_FROM:+--changes-from "$CHANGES_FROM"}
@@ -85,6 +119,7 @@ jobs:
     name: Remind
     if: >-
       inputs.changes-from != 'history' &&
+      github.event.action == 'completed' &&
       github.event.workflow_run.conclusion != 'cancelled' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_branch != 'changesets-release'
