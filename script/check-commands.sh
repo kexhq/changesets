@@ -47,6 +47,7 @@ tey install --approve-plugins > "$work/out" 2>&1 || fail "tey install"
 tey generate changesets:gh-workflow ${TEY_PLUGIN_FLAGS:-} > "$work/out" 2>&1 || fail "tey generate"
 grep -q "uses: kexhq/changesets/.github/workflows/package.yml" .github/workflows/changesets.yml || fail "no workflow was written"
 grep -q "install-options: --approve-plugins" .github/workflows/changesets.yml || fail "the workflow has no install options"
+grep -qF "types: [requested, completed]" .github/workflows/changesets.yml || fail "the workflow does not run when CI starts"
 git add -A && git commit -qm "First" && git tag v0.1.0
 git push -q origin main v0.1.0
 
@@ -100,6 +101,12 @@ git checkout -q --detach origin/main
 git merge -q --no-ff -m "Merge the release" origin/changesets-release
 merge="$(git rev-parse HEAD)"
 echo later > later && git add later && git commit -qm "Later" && git push -q origin HEAD:main
+
+# CI is still running on the merge, and there is already something for the next release.
+pushes="$(git rev-parse origin/changesets-release)"
+run release --changes-from history || fail "release before the last one is published"
+says "Greet 0.2.0 is not published yet"
+[ "$(git ls-remote origin refs/heads/changesets-release | cut -f1)" = "$pushes" ] || fail "prepared a release too early"
 
 echo failure > "$GH_LOG.ci"
 run publish && fail "published although CI failed"

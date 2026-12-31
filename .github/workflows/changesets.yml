@@ -1,11 +1,11 @@
 name: Changesets
 
-# Opens the release pull request when there are new changesets, publishes the
-# release when that is merged, and reminds of a missing changeset. Runs after CI.
+# Keeps the release pull request up to date as soon as CI starts. When CI has
+# finished, publishes a merged release and reminds of a missing changeset.
 on:
   workflow_run:
     workflows: [CI]
-    types: [completed]
+    types: [requested, completed]
 
 permissions:
   actions: read
