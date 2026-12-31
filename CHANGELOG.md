@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- A release can list the merged pull requests, without changesets. Set `changes-from: history` in the workflow, or use `--changes-from history` with `tey release` and `tey publish`.
+- The release pull request is updated as soon as something is merged, without waiting for CI. A release is still published only when CI has passed. If you already use the workflow, change `types: [completed]` to `types: [requested, completed]` in `.github/workflows/changesets.yml`.
+
 ## 0.3.1
 
 - The workflow has a setting `install-options`, and doesn't approve plugins by itself anymore. If you already use it, add `install-options: --approve-plugins` under `with:` in `.github/workflows/changesets.yml`.
